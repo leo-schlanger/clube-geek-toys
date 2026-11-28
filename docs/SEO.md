@@ -342,3 +342,15 @@ curl -s -A 'Googlebot/2.1' https://shop.geeketoys.com.br/produto/<slug> | grep -
 O WhatsApp guarda o preview por dias. Para ver o novo, compartilhe com um
 parâmetro qualquer (`/?v=2`). Dados estruturados: [Rich Results Test](https://search.google.com/test/rich-results)
 com a URL de um produto.
+
+## Soft 404 com caracteres especiais (28/11/2026)
+
+Novo aviso do Search Console (URLs com acentos, `%`, espaços, emoji, aspas, `//`).
+Não reproduzido depois dos deploys de 24 e 27/11: 46 caminhos inexistentes desse tipo
+em `club.*` e `shop.*` dos dois domínios = 184/184 em **404**; as 295 URLs dos sitemaps
+em **200**; nos logs, o Googlebot desde 27/11 13:24 UTC só teve 200 em páginas reais.
+O relatório é de rastreios antigos — no GSC, «Validar correção». Travado pela família
+rota × mutação em `nginx-spa-routes.test.ts` (o map do nginx e o router do `App.tsx`
+concordam em cada mutação de cada rota). Ficam 200 por desenho, com `Disallow` no
+robots: `/pedido/:id`, `/ingresso(s)/:code` (loja) e `/verificar/:id` (clube).
+Baterias contra produção: sem `.php`, `/.env`, `/wp-*`, `../` (fail2ban bane o IP 1 dia).

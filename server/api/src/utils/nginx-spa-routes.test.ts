@@ -194,3 +194,44 @@ describe('router is case-sensitive like nginx (family: every route of App.tsx)',
     expect(routes.filter((m) => !/\bcaseSensitive\b/.test(m[1])).map((m) => m[2])).toEqual([]);
   });
 });
+
+// Soft 404 report (GSC, 28/11/2026): odd URLs (accents, %, spaces, emoji,
+// quotes, "..", "//") must 404 too. nginx tests the decoded $uri with slashes
+// merged, so the map must agree with the router on every mutation of every
+// route: only a real route answers 200.
+describe('odd paths answer 404 unless they are a route (family: route × mutation)', () => {
+  const hosts = [
+    { name: 'club', routes: routesOf('MemberRoutes'), nginx: club },
+    { name: 'shop', routes: [...routesOf('ShopRoutes'), '/'], nginx: shop },
+  ];
+  const bits = ['é', 'ção', ' ', '%', '"', "'", '😀', '​', ';', '..', '.', '~', 'x', 'X'];
+  const mutate = (p: string): string[] => {
+    const base = p === '/' ? '' : p;
+    return [
+      ...bits.flatMap((b) => [`${base}${b}`, `${base}/${b}`, `${base}/${b}/`, `/${b}${base}`]),
+      `${base}/x/y`,
+      base.toUpperCase() || '/X',
+      base.replace(/^\/./, (c) => c.toUpperCase()) || '/Y',
+      `${base}/index.html`,
+    ].map((u) => u.replace(/\/{2,}/g, '/'));
+  };
+
+  for (const { name, routes, nginx } of hosts) {
+    it(`${name}.*: nginx map and router agree on every mutated route`, () => {
+      const samples = routes.map(sample);
+      expect(samples.length).toBeGreaterThan(10);
+      const wrong = samples
+        .flatMap(mutate)
+        .filter((u) => nginx(u) !== routerHas(routes, u))
+        .map((u) => `${u} nginx=${nginx(u)}`);
+      expect(wrong).toEqual([]);
+    });
+
+    it(`${name}.*: odd paths from the GSC report are not routes`, () => {
+      const odd = ['/página-inexistente', '/a b', '/teste%', '/"aspas"', '/😀', '/../x', '/x/..', '/produto/x/y',
+        '/categoria/x/y', '/atacado/xyz', '/assinar/xyz', '/termos/x', '/privacidade ', '/ASSINAR', '/Produto/x',
+        '/index.html/x', '/shop.html/x', '/a;b', '/​', '/membro/xyz'];
+      expect(odd.filter((u) => nginx(u))).toEqual([]);
+    });
+  }
+});
