@@ -239,6 +239,33 @@ describe('StepPersonalData', () => {
     })
   })
 
+  // The error stayed after pasting a valid value: the masked setValue ran
+  // with shouldValidate:false after react-hook-form had revalidated the raw
+  // input (qa 28/11/2026). Family: CPF and phone, pasted raw and masked.
+  describe('error clears when a valid value is pasted after a failed submit', () => {
+    const cases = [
+      { label: 'CPF', bad: '123', good: ['52998224725', '529.982.247-25'], error: 'CPF inválido' },
+      { label: 'Telefone', bad: '21', good: ['21999887766', '(21) 99988-7766'], error: 'Telefone inválido' },
+    ]
+    for (const c of cases) {
+      for (const good of c.good) {
+        it(`${c.label}: paste ${good}`, async () => {
+          const user = userEvent.setup()
+          renderStep()
+          const input = screen.getByLabelText(c.label)
+          await user.type(input, c.bad)
+          fireEvent.submit(input.closest('form')!)
+          await waitFor(() => expect(screen.getByText(c.error)).toBeInTheDocument())
+
+          await user.clear(input)
+          await user.click(input)
+          await user.paste(good)
+          await waitFor(() => expect(screen.queryByText(c.error)).not.toBeInTheDocument())
+        })
+      }
+    }
+  })
+
   // -----------------------------------------------------------------------
   // 6. Valid submit calls onNext with sanitized data
   // -----------------------------------------------------------------------

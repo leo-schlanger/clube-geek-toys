@@ -109,3 +109,57 @@ test.describe('Club subscription (production)', () => {
     expect(errors, errors.join('\n')).toEqual([])
   })
 })
+
+// qa 28/11/2026: «Adicionar ao carrinho» was 20 px tall at 390 px — `flex-1`
+// (flex-basis 0) inside a `flex-col` overrides the button's height. Family:
+// no control that grows inside a column flex box ends up shorter than its
+// declared height, at phone and desktop widths.
+test.describe('Product page controls keep their height', () => {
+  for (const width of [390, 1280]) {
+    test(`product page @${width}px: add-to-cart and every grown control keep their height`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const sitemap = await (await page.request.get(`${SHOP}/sitemap-products.xml`)).text()
+      const url = sitemap.match(/<loc>(https:\/\/[^<]+\/produto\/[^<]+)<\/loc>/)?.[1]
+      expect(url, 'a product in the sitemap').toBeTruthy()
+      await page.goto(url!, { waitUntil: 'networkidle' })
+      const add = page.getByRole('button', { name: /adicionar ao carrinho|esgotado|indispon/i }).first()
+      await expect(add).toBeVisible()
+
+      const collapsed = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('button, a, select, input')).flatMap((el) => {
+          const parent = el.parentElement
+          if (!parent) return []
+          const ps = getComputedStyle(parent)
+          const cs = getComputedStyle(el)
+          if (!ps.display.includes('flex') || !ps.flexDirection.startsWith('column') || cs.flexGrow === '0') return []
+          // Height with the flex sizing off = the height the classes ask for.
+          const shown = el.getBoundingClientRect().height
+          const prev = el.style.flex
+          el.style.flex = 'none'
+          const natural = el.getBoundingClientRect().height
+          el.style.flex = prev
+          return natural - shown > 4 ? [`${el.tagName} "${(el.textContent ?? '').trim().slice(0, 30)}" ${shown}px of ${natural}px`] : []
+        })
+      )
+      await page.screenshot({ path: `e2e/.out/shop-product-${width}.png`, fullPage: true })
+      expect(collapsed).toEqual([])
+      expect((await add.boundingBox())!.height, 'add-to-cart height').toBeGreaterThanOrEqual(40)
+    })
+  }
+})
+
+// Unknown URLs answer a real 404 (soft 404 report, GSC 28/11/2026), also with
+// "//" — nginx merges slashes for its route map, the SPA reads the raw path.
+test.describe('Unknown URLs are a real 404', () => {
+  const shopPaths = ['/nao-existe-xyz', '/produto/nao-existe-xyz', '/categoria/acentua%C3%A7%C3%A3o', '/%F0%9F%98%80',
+    '//carrinho', '//termos', '/atacado//carrinho', '//pedido/abc']
+  const clubPaths = ['/nao-existe-xyz', '/assinar/x', '//assinar', '///assinar', '//login']
+  test('status 404 on shop.* and club.*, real routes 200', async ({ request }) => {
+    const got: string[] = []
+    for (const [base, paths] of [[SHOP, shopPaths], [CLUB, clubPaths]] as const) {
+      for (const p of paths) got.push(`${(await request.get(`${base}${p}`, { maxRedirects: 0 })).status()} ${base}${p}`)
+      got.push(`${(await request.get(`${base}${base === SHOP ? '/carrinho' : '/assinar'}`)).status()} ${base} route`)
+    }
+    expect(got.filter((g) => !(g.endsWith(' route') ? g.startsWith('200') : g.startsWith('404')))).toEqual([])
+  })
+})

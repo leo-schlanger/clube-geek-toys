@@ -605,7 +605,7 @@ export default function ProductDetail() {
 
                 <Button
                   size="lg"
-                  className="flex-1"
+                  className="sm:flex-1"
                   onClick={handleAddToCart}
                   disabled={outOfStock || unpriced || !canBuy}
                 >

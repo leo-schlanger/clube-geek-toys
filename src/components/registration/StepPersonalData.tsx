@@ -105,7 +105,7 @@ export function StepPersonalData({
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitted },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -121,14 +121,16 @@ export function StepPersonalData({
   const handleCPFChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const masked = maskCPF(e.target.value)
-      setValue("cpf", masked, { shouldValidate: false })
+      // After a submit, revalidate the masked value: react-hook-form checked the
+      // raw input first and its error stayed after a valid paste (qa 28/11/2026).
+      setValue("cpf", masked, { shouldValidate: isSubmitted })
       // Reset async status while typing
       if (cpfStatus !== "idle") {
         setCpfStatus("idle")
         setCpfMessage("")
       }
     },
-    [setValue, cpfStatus]
+    [setValue, cpfStatus, isSubmitted]
   )
 
   // ----- CPF async validation on blur -----
@@ -195,9 +197,9 @@ export function StepPersonalData({
   // ----- Phone masking -----
   const handlePhoneChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      setValue("phone", maskPhone(e.target.value), { shouldValidate: false })
+      setValue("phone", maskPhone(e.target.value), { shouldValidate: isSubmitted })
     },
-    [setValue]
+    [setValue, isSubmitted]
   )
 
   // ----- Reset async CPF status on defaultValues change -----

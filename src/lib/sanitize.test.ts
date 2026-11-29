@@ -72,6 +72,25 @@ describe('sanitizeName', () => {
   it('should trim and normalize spaces', () => {
     expect(sanitizeName('  john   doe  ')).toBe('John Doe')
   })
+
+  // \b\w was ASCII-only: «João» became «JoãO» (qa 28/11/2026).
+  it('keeps accented names whole', () => {
+    expect(sanitizeName('João da Conceição')).toBe('João Da Conceição')
+    expect(sanitizeName('éster')).toBe('Éster')
+    expect(sanitizeName("d'ávila")).toBe("D'Ávila")
+    expect(sanitizeName('ana-lúcia ñúñez')).toBe('Ana-Lúcia Ñúñez')
+    expect(sanitizeName('içami Çağlar')).toBe('Içami Çağlar')
+  })
+
+  // Family: every accented Latin letter inside, at the start and after ' or -.
+  it('no letter right after an accented one is uppercased (family: all accents)', () => {
+    const accents = [...'áàâãäéèêëíìîïóòôõöúùûüçñýÿ']
+    for (const a of accents) {
+      const name = `jo${a}o ${a}ster d'${a}vila an${a}-${a}na`
+      const want = `Jo${a}o ${a.toUpperCase()}ster D'${a.toUpperCase()}vila An${a}-${a.toUpperCase()}na`
+      expect(sanitizeName(name), name).toBe(want)
+    }
+  })
 })
 
 describe('normalizePhone', () => {

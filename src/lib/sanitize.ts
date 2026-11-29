@@ -65,8 +65,9 @@ export function sanitizeName(name: string): string {
     cleaned = cleaned.substring(0, 200).trim()
   }
 
-  // Capitalize first letter of each word
-  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase())
+  // Capitalize the first letter of each word. Unicode-aware: \b\w is ASCII-only
+  // and turned «João» into «JoãO» (qa 28/11/2026). Apostrophe/hyphen start a word.
+  return cleaned.replace(/(^|[\s'’-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase())
 }
 
 /**

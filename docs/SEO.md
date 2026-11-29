@@ -354,3 +354,12 @@ rota × mutação em `nginx-spa-routes.test.ts` (o map do nginx e o router do `A
 concordam em cada mutação de cada rota). Ficam 200 por desenho, com `Disallow` no
 robots: `/pedido/:id`, `/ingresso(s)/:code` (loja) e `/verificar/:id` (clube).
 Baterias contra produção: sem `.php`, `/.env`, `/wp-*`, `../` (fail2ban bane o IP 1 dia).
+
+**qa 28/11/2026 — barras duplas.** `//carrinho`, `/atacado//carrinho`, `///assinar`
+(e as outras rotas com `//`) davam 200: o `merge_slashes` do nginx funde o `$uri` antes
+dos maps, mas a SPA lê o caminho cru, que não é rota nenhuma. Agora
+`map $request_uri $dup_slash_404` (`nginx.conf`) + `rewrite ^ /__dup_slash last` nos
+blocos `club.*` e `shop.*` (dois domínios) → **404** com o shell como corpo. Escolhi 404
+e não 301 para a forma fundida: ninguém liga para `//x`, e um 404 não cria URLs novas
+para o Google seguir. Travado na família rota × mutação de `nginx-spa-routes.test.ts`
+(agora sem fundir as barras) e no e2e `Unknown URLs are a real 404`.

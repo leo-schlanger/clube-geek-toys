@@ -95,7 +95,7 @@ export function MemberModal({ mode, member, onClose, onSuccess }: MemberModalPro
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitted },
     watch,
     setValue,
     reset,
@@ -437,7 +437,8 @@ export function MemberModal({ mode, member, onClose, onSuccess }: MemberModalPro
                     {...register('cpf')}
                     onChange={(e) => {
                       e.target.value = formatCPFInput(e.target.value)
-                      setValue('cpf', e.target.value)
+                      // Revalidate after a submit, or «CPF inválido» stays (qa 28/11/2026).
+                      setValue('cpf', e.target.value, { shouldValidate: isSubmitted })
                       setCpfValidation(null)
                     }}
                     onBlur={(e) => {
@@ -496,7 +497,7 @@ export function MemberModal({ mode, member, onClose, onSuccess }: MemberModalPro
                     {...register('phone')}
                     onChange={(e) => {
                       e.target.value = formatPhoneInput(e.target.value)
-                      setValue('phone', e.target.value)
+                      setValue('phone', e.target.value, { shouldValidate: isSubmitted })
                     }}
                   />
                 </div>

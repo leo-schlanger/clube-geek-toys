@@ -276,7 +276,7 @@ export function ProductsTab() {
                 aria-label="Categoria"
                 value={bulkCategory}
                 onChange={(e) => setBulkCategory(e.target.value)}
-                className="h-9 flex-1 rounded-md border bg-background px-2 text-sm"
+                className="h-9 rounded-md border bg-background px-2 text-sm sm:flex-1"
               >
                 <option value="">Escolha a categoria…</option>
                 {categories.map((c) => (

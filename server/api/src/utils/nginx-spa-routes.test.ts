@@ -197,13 +197,35 @@ describe('router is case-sensitive like nginx (family: every route of App.tsx)',
 
 // Soft 404 report (GSC, 28/11/2026): odd URLs (accents, %, spaces, emoji,
 // quotes, "..", "//") must 404 too. nginx tests the decoded $uri with slashes
-// merged, so the map must agree with the router on every mutation of every
-// route: only a real route answers 200.
+// merged; a raw "//" is 404'd first ($dup_slash_404), since the SPA reads the
+// raw pathname (qa 28/11: //carrinho was a 200). Family: on every mutation of
+// every route, nginx and the router agree — only a real route answers 200.
+const dupSlashEntry = nginxConf.match(/map \$request_uri \$dup_slash_404 \{[\s\S]*?"~([^"]+)"\s+1;/);
+const dupSlash = (raw: string) => new RegExp(dupSlashEntry![1]).test(raw);
+/** What nginx serves (200) for a raw path: no "//", then the map on the merged $uri. */
+const served = (map: (u: string) => boolean) => (raw: string) =>
+  !dupSlash(raw) && map(raw.replace(/\/{2,}/g, '/'));
+
 describe('odd paths answer 404 unless they are a route (family: route × mutation)', () => {
   const hosts = [
-    { name: 'club', routes: routesOf('MemberRoutes'), nginx: club },
-    { name: 'shop', routes: [...routesOf('ShopRoutes'), '/'], nginx: shop },
+    { name: 'club', routes: routesOf('MemberRoutes'), nginx: served(club) },
+    { name: 'shop', routes: [...routesOf('ShopRoutes'), '/'], nginx: served(shop) },
   ];
+
+  it('both server blocks 404 a raw "//" with their shell as body', () => {
+    expect(dupSlashEntry).toBeTruthy();
+    for (const u of ['//carrinho', '/atacado//carrinho', '///assinar', '//pedido/abc?x=1']) expect(dupSlash(u), u).toBe(true);
+    for (const u of ['/carrinho', '/carrinho?next=a//b', '/', '/produto/x/']) expect(dupSlash(u), u).toBe(false);
+    const conf = read('server/nginx/conf.d/default.conf');
+    for (const shell of ['index.html', 'shop.html']) {
+      expect(conf).toMatch(
+        new RegExp(
+          `if \\(\\$dup_slash_404\\) \\{\\s*rewrite \\^ /__dup_slash last;[\\s\\S]*?location @dup_slash_shell \\{\\s*rewrite \\^ /${shell.replace('.', '\\.')} break;`
+        )
+      );
+    }
+  });
+
   const bits = ['é', 'ção', ' ', '%', '"', "'", '😀', '​', ';', '..', '.', '~', 'x', 'X'];
   const mutate = (p: string): string[] => {
     const base = p === '/' ? '' : p;
@@ -213,16 +235,23 @@ describe('odd paths answer 404 unless they are a route (family: route × mutatio
       base.toUpperCase() || '/X',
       base.replace(/^\/./, (c) => c.toUpperCase()) || '/Y',
       `${base}/index.html`,
-    ].map((u) => u.replace(/\/{2,}/g, '/'));
+      `/${base}`,
+      `${base}//x`,
+      `${base}//`,
+      `/${base.replace(/\//g, '//')}`,
+    ];
   };
 
   for (const { name, routes, nginx } of hosts) {
     it(`${name}.*: nginx map and router agree on every mutated route`, () => {
       const samples = routes.map(sample);
       expect(samples.length).toBeGreaterThan(10);
+      // No route has "//" (its pattern's trailing "/?" would take "//" for "/").
+      expect(routes.filter((r) => r.includes('//'))).toEqual([]);
+      const isRoute = (u: string) => !u.includes('//') && routerHas(routes, u);
       const wrong = samples
         .flatMap(mutate)
-        .filter((u) => nginx(u) !== routerHas(routes, u))
+        .filter((u) => nginx(u) !== isRoute(u))
         .map((u) => `${u} nginx=${nginx(u)}`);
       expect(wrong).toEqual([]);
     });
@@ -230,7 +259,8 @@ describe('odd paths answer 404 unless they are a route (family: route × mutatio
     it(`${name}.*: odd paths from the GSC report are not routes`, () => {
       const odd = ['/página-inexistente', '/a b', '/teste%', '/"aspas"', '/😀', '/../x', '/x/..', '/produto/x/y',
         '/categoria/x/y', '/atacado/xyz', '/assinar/xyz', '/termos/x', '/privacidade ', '/ASSINAR', '/Produto/x',
-        '/index.html/x', '/shop.html/x', '/a;b', '/​', '/membro/xyz'];
+        '/index.html/x', '/shop.html/x', '/a;b', '/​', '/membro/xyz', '//carrinho',
+        '//termos', '/atacado//carrinho', '//pedido/abc', '//ingresso/abc', '//login', '//assinar', '///assinar'];
       expect(odd.filter((u) => nginx(u))).toEqual([]);
     });
   }
