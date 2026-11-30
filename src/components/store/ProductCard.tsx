@@ -102,14 +102,16 @@ export function ProductCard({
               }
               el.style.display = 'none'
               const fallback = el.nextElementSibling as HTMLElement | null
-              if (fallback) fallback.classList.remove('hidden')
+              // Swap, not remove: tailwind-merge drops `flex` next to `hidden`,
+              // so removing `hidden` left a block box with the icon off-centre.
+              fallback?.classList.replace('hidden', 'flex')
             }}
           />
         ) : null}
         <div
           className={cn(
-            'flex h-full w-full flex-col items-center justify-center gap-1.5 bg-muted text-muted-foreground',
-            image ? 'hidden absolute inset-0' : ''
+            'h-full w-full flex-col items-center justify-center gap-1.5 bg-muted text-muted-foreground',
+            image ? 'absolute inset-0 hidden' : 'flex'
           )}
         >
           <ImageOff className="h-10 w-10 opacity-60" />

@@ -11,6 +11,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberModal } from './MemberModal'
 import type { Member } from '../types'
+import { updateMember } from '../lib/members'
 
 // ── Mocks ──────────────────────────────────────────────────────
 
@@ -57,7 +58,8 @@ vi.mock('../lib/cpf-validation', () => ({
 }))
 
 // Mock lib/sanitize
-vi.mock('../lib/sanitize', () => ({
+vi.mock('../lib/sanitize', async (importOriginal) => ({
+  isValidBrazilianPhone: (await importOriginal<typeof import('../lib/sanitize')>()).isValidBrazilianPhone,
   sanitizeName: vi.fn((v: string) => v),
   normalizeEmail: vi.fn((v: string) => v),
   normalizePhone: vi.fn((v: string) => v),
@@ -137,6 +139,28 @@ describe('MemberModal', () => {
         await user.click(input)
         await user.paste(c.good)
         await waitFor(() => expect(screen.queryByText(c.error)).not.toBeInTheDocument())
+      })
+    }
+  })
+
+
+  // Phone family (qa 30/11/2026): DDD + 8 or 9 digits, same rule as the API.
+  describe('phone needs DDD + 8 or 9 digits', () => {
+    const DIGITS = '21987654321'
+    for (let n = 6; n <= 11; n++) {
+      const valid = n === 10 || n === 11
+      it(`${n} digits → ${valid ? 'accepted' : 'Telefone inválido'}`, async () => {
+        render(<MemberModal mode="edit" member={makeMember()} {...defaultProps} />)
+        const input = screen.getByLabelText('Telefone')
+        fireEvent.change(input, { target: { value: DIGITS.slice(0, n) } })
+        fireEvent.submit(input.closest('form')!)
+        if (valid) {
+          await waitFor(() => expect(vi.mocked(updateMember)).toHaveBeenCalled())
+          expect(screen.queryByText('Telefone inválido')).not.toBeInTheDocument()
+        } else {
+          await waitFor(() => expect(screen.getByText('Telefone inválido')).toBeInTheDocument())
+          expect(vi.mocked(updateMember)).not.toHaveBeenCalled()
+        }
       })
     }
   })

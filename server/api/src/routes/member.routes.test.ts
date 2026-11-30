@@ -271,3 +271,67 @@ describe('create and update', () => {
     expect((await api.patch(`/${ID}`, { as: 'admin', body: { status: 'active' } })).status).toBe(404);
   });
 });
+
+// A short phone was accepted and stored; parseBrazilianPhone then dropped it
+// at checkout and Pagar.me got no phone (qa 30/11/2026). Family: 0–14 digits,
+// raw and masked, on create and on update. Reference: only 10 or 11 digits
+// (DDD + 8 or 9) pass; empty/absent stays allowed (the field is optional).
+describe('phone on create and update', () => {
+  const DIGITS = '219876543219999';
+  const mask = (d: string) => (d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d);
+  const VALID_LENGTHS = new Set([10, 11]);
+  const body = { cpf: CPF, fullName: 'Laura Silva', email: 'laura@example.com' };
+
+  for (let n = 0; n <= 14; n++) {
+    for (const [form, fmt] of [['raw', (d: string) => d], ['masked', mask]] as const) {
+      const phone = fmt(DIGITS.slice(0, n));
+      const ok = n === 0 || VALID_LENGTHS.has(n);
+      it(`${n} digits ${form} "${phone}" → ${ok ? 'accepted' : '400'}`, async () => {
+        members.createMember.mockResolvedValue(own);
+        members.getMemberById.mockResolvedValue(own);
+        members.updateMember.mockResolvedValue(own);
+        const created = await api.post('/', { as: 'member', body: { ...body, phone } });
+        expect(created.status).toBe(ok ? 201 : 400);
+        const updated = await api.patch(`/${ID}`, { as: 'member', body: { phone } });
+        expect(updated.status).toBe(ok ? 200 : 400);
+        expect(members.updateMember).toHaveBeenCalledTimes(ok ? 1 : 0);
+      });
+    }
+  }
+
+  it('no phone at all is still fine', async () => {
+    members.createMember.mockResolvedValue(own);
+    expect((await api.post('/', { as: 'member', body })).status).toBe(201);
+  });
+});
+
+// The signup form and the API must agree on every phone, or the person sees
+// "Telefone inválido" only after the request (or never, and Pagar.me gets
+// none). The front rule lives in src/lib/sanitize.ts.
+describe('phone rule parity: web form ⇔ API', () => {
+  it('isValidBrazilianPhone (web) and parseBrazilianPhone (API) agree on a generated set', async () => {
+    const webPath = '../../../../src/lib/sanitize.ts';
+    const { isValidBrazilianPhone } = (await import(/* @vite-ignore */ webPath)) as {
+      isValidBrazilianPhone: (v: string) => boolean;
+    };
+    const { parseBrazilianPhone } = await import('../utils/pagarme.js');
+    const bodies = ['219876543219999', '559876543219999', '019876543219999', '000000000000000'];
+    const prefixes = ['', '0', '55', '+55 ', '055'];
+    const disagreements: string[] = [];
+    let n = 0;
+    for (const b of bodies) {
+      for (let len = 0; len <= b.length; len++) {
+        for (const p of prefixes) {
+          const d = p + b.slice(0, len);
+          for (const v of [d, d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d]) {
+            n++;
+            if (isValidBrazilianPhone(v) !== (parseBrazilianPhone(v) !== null)) disagreements.push(v);
+          }
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(disagreements).toEqual([]);
+  });
+});
+

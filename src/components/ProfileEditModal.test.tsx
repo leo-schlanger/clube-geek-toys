@@ -162,6 +162,36 @@ describe('ProfileEditModal', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+
+  // Phone family (qa 30/11/2026): DDD + 8 or 9 digits, same rule as the API.
+  describe('phone needs DDD + 8 or 9 digits', () => {
+    const DIGITS = '21987654321'
+    for (let n = 6; n <= 11; n++) {
+      const valid = n === 10 || n === 11
+      it(`${n} digits → ${valid ? 'accepted' : 'Telefone inválido'}`, async () => {
+        render(<ProfileEditModal member={makeMember()} onClose={onClose} onSuccess={onSuccess} />)
+        const input = screen.getByPlaceholderText('(00) 00000-0000')
+        fireEvent.change(input, { target: { value: DIGITS.slice(0, n) } })
+        fireEvent.submit(input.closest('form')!)
+        if (valid) {
+          await waitFor(() => expect(mockUpdateMember).toHaveBeenCalled())
+          expect(screen.queryByText('Telefone inválido')).not.toBeInTheDocument()
+        } else {
+          await waitFor(() => expect(screen.getByText('Telefone inválido')).toBeInTheDocument())
+          expect(mockUpdateMember).not.toHaveBeenCalled()
+        }
+      })
+    }
+  })
+
+  it('a phone stored as bare digits does not block saving (min(14) counted the mask)', async () => {
+    render(<ProfileEditModal member={makeMember({ phone: '11999998888' })} onClose={onClose} onSuccess={onSuccess} />)
+    const name = screen.getByDisplayValue('Joao Da Silva')
+    fireEvent.change(name, { target: { value: 'Joao Da Silva Neto' } })
+    fireEvent.submit(name.closest('form')!)
+    await waitFor(() => expect(mockUpdateMember).toHaveBeenCalled())
+  })
+
   // ---------- Name update ----------
   it('should enable save button when name is changed', async () => {
     const user = userEvent.setup()

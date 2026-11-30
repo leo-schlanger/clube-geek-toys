@@ -326,8 +326,11 @@ linear-gradient(
 3. **Sem dourado como única brand color em e-mail:** gold antigo `#d4a520` vira **accent secundário** no máximo; primary vira pink.
 4. **Contraste:** texto em primary → sempre branco. Texto em accent yellow → ink black `#141414`.
 5. **Radius:** `--radius: 0.75rem` (cards/modais); botões hero podem ser `rounded-full`.
-6. **Ícones:** Lucide; stroke 2; cor `currentColor` ou `text-primary` / `text-accent`.
+6. **Ícones:** Lucide; stroke 2; cor `currentColor` ou `text-primary` / `text-accent`. `svg.lucide` tem `flex-shrink: 0` na camada base (`index.css`): ícone ao lado de texto que quebra não encolhe (30/11/2026, estrela 11×16 a 390 px). Quem quiser encolher põe `shrink` explícito.
 7. **A11y:** ring `focus-visible` = primary; não depender só de cor em status (ícone + label).
+   - Texto claro sobre fundo translúcido (`bg-blue-500/10`…) sempre em par: `text-blue-800 dark:text-blue-200`; `text-*-200` sozinho dá 1,2:1 no tema claro (aviso do contrato, 30/11/2026).
+   - Botão que cresce numa linha `sm:flex-row` dentro de `flex-col`: `sm:flex-1`, nunca `flex-1` (base 0 ignora o `h-12` no celular: 40 px; 28/11 e 30/11/2026).
+   - Mostrar/esconder com `cn()`: `hidden` e `flex` são o mesmo grupo no tailwind-merge (o último ganha). Ponha `flex` só quando visível e troque com `classList.replace('hidden', 'flex')` (fallback «Sem foto» do `ProductCard`).
 8. **Não inventar hex soltos** em componentes novos — usar tokens Tailwind (`bg-primary`, `text-accent`, `border-border`).
 9. **Mascote Nono** (tigre branco de moletom GeekPop): pequeno, **um por tela**, só onde a tela estaria vazia, convida ou agradece — `NonoMascot` (`wave`, `heart`, `standing`, `glasses`). Arquivos em `public/mascot/` (WebP, 2 tamanhos via `srcset`; o e-mail usa `nono-heart-email.png`, porque o Outlook não mostra WebP); a arte original fica fora do repo.
    - **Loja**: `wave` nos estados vazios e produto não encontrado; `heart` no pagamento confirmado.

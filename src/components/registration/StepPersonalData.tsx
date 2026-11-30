@@ -22,7 +22,12 @@ import {
   type CPFValidationResult,
 } from "../../lib/cpf-validation"
 import { isCPFRegistered } from "../../lib/members"
-import { sanitizeName, normalizePhone, normalizeCPF } from "../../lib/sanitize"
+import {
+  sanitizeName,
+  normalizePhone,
+  normalizeCPF,
+  isValidBrazilianPhone,
+} from "../../lib/sanitize"
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -31,7 +36,10 @@ import { sanitizeName, normalizePhone, normalizeCPF } from "../../lib/sanitize"
 const schema = z.object({
   fullName: z.string().min(3, "Nome deve ter pelo menos 3 caracteres"),
   cpf: z.string().refine((val) => validateCPF(val), "CPF inválido"),
-  phone: z.string().min(10, "Telefone inválido"),
+  // Same rule as the server (parseBrazilianPhone): DDD + 8 or 9 digits. The
+  // old min(10) counted mask characters, so "(21) 99999" (7 digits) passed and
+  // Pagar.me got no phone (qa 30/11/2026).
+  phone: z.string().refine((val) => isValidBrazilianPhone(val), "Telefone inválido"),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -48,6 +56,8 @@ interface StepPersonalDataProps {
   }) => void
   onBack: () => void
   loading: boolean
+  /** Name and phone as typed, for the signup draft (never the CPF). */
+  onDraftChange?: (draft: { fullName: string; phone: string }) => void
   defaultValues?: {
     fullName?: string
     cpf?: string
@@ -91,6 +101,7 @@ export function StepPersonalData({
   onNext,
   onBack,
   loading,
+  onDraftChange,
   defaultValues,
 }: StepPersonalDataProps) {
   // CPF async validation state
@@ -116,6 +127,16 @@ export function StepPersonalData({
   })
 
   const cpfValue = watch("cpf")
+
+  // ----- Draft: report name and phone as they are typed -----
+  useEffect(() => {
+    if (!onDraftChange) return
+    const sub = watch((values, { name }) => {
+      if (name === "cpf") return
+      onDraftChange({ fullName: values.fullName ?? "", phone: values.phone ?? "" })
+    })
+    return () => sub.unsubscribe()
+  }, [watch, onDraftChange])
 
   // ----- CPF masking -----
   const handleCPFChange = useCallback(

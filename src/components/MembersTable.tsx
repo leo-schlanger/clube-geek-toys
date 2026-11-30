@@ -157,7 +157,7 @@ export function MembersTable({
         sortable: true,
         render: (member) => (
           <Badge variant="club" className="gap-1">
-            <Star className="h-4 w-4" />
+            <Star className="h-4 w-4 shrink-0" />
             {PLANS[member.plan].name}
           </Badge>
         ),

@@ -474,7 +474,7 @@ export function ContractModal({
                 </div>
 
                 {/* Data collection notice */}
-                <div className="flex items-start gap-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-lg text-xs text-blue-200">
+                <div className="flex items-start gap-3 p-3 bg-blue-500/10 border border-blue-500/20 rounded-lg text-xs text-blue-800 dark:text-blue-200">
                   <Shield className="h-4 w-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
                   <p>
                     Para validade jurídica (Lei 14.063/2020), serão registrados: seu endereço IP,
@@ -620,7 +620,7 @@ export function ContractModal({
                     Limpar
                   </Button>
                 </div>
-                <Button className="flex-1 h-12 text-base font-semibold" onClick={confirmSignature} disabled={!canvasReady}>
+                <Button className="sm:flex-1 h-12 text-base font-semibold" onClick={confirmSignature} disabled={!canvasReady}>
                   Confirmar Assinatura
                   <Check className="ml-2 h-5 w-5" />
                 </Button>
@@ -639,7 +639,7 @@ export function ContractModal({
                     PDF
                   </Button>
                 </div>
-                <Button className="flex-1 h-12 text-base font-semibold" onClick={processContract} disabled={loading}>
+                <Button className="sm:flex-1 h-12 text-base font-semibold" onClick={processContract} disabled={loading}>
                   {loading ? (
                     <>
                       <Loader2 className="h-5 w-5 animate-spin" />
