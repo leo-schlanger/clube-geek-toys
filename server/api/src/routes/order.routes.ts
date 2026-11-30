@@ -212,10 +212,16 @@ orderRouter.post('/:id/abandon', optionalAuth, paymentLimiter, async (req, res, 
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
 
+const ORDER_STATUSES = new Set(['pending', 'paid', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded']);
+
 orderRouter.get('/', authenticate, requireRole('admin'), async (req, res, next) => {
   try {
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const excludeRaw = typeof req.query.excludeStatus === 'string' ? req.query.excludeStatus : undefined;
+    const excludeStatus = excludeRaw && ORDER_STATUSES.has(excludeRaw) ? excludeRaw : undefined;
     const result = await orderService.listOrders({
-      status: req.query.status as string | undefined,
+      status,
+      excludeStatus: status ? undefined : excludeStatus,
       page: req.query.page ? Number(req.query.page) : undefined,
       limit: req.query.limit ? Number(req.query.limit) : undefined,
     });

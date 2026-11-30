@@ -5,6 +5,16 @@
 
 import type { OverviewPeriod, OverviewReport } from './reports'
 
+/** What the admin chose to see. Omitted means cancelled orders stay out of the view. */
+export interface ReportView {
+  showCancelled?: boolean
+}
+
+/** The report payload always carries cancelled figures. The view decides if they are drawn. */
+export function includesCancelled(view?: ReportView): boolean {
+  return view?.showCancelled === true
+}
+
 /** YYYY-MM-DD of an instant on the Rio calendar. */
 export function rioDate(isoValue: string): string {
   return new Date(isoValue).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })

@@ -78,6 +78,14 @@ balcão só confunde quem comprou.
 No painel, a lista de pedidos marca a retirada com um selo **Retirada** sob o
 número — retirada e postagem são filas diferentes na prática.
 
+A lista abre sem os cancelados (30/11/2026). O interruptor **Mostrar cancelados**
+os traz de volta; a mesma escolha vale no Financeiro e fica gravada no navegador
+(`geekpop-admin-show-cancelled`). Pendentes e estornados continuam na lista. A
+contagem sai do servidor (`excludeStatus=cancelled`), para a paginação não
+contar página cheia de carrinho abandonado. Escolher o status Cancelado liga o
+interruptor. No relatório, o interruptor tira as linhas de cancelado da tela,
+do PDF e do Excel; os totais de receita não mudam.
+
 ## Schema (migrations 009–012)
 
 - `products`: weight_g, height/width/length_cm, rating_avg/count, **wholesale_enabled**, **wholesale_min_qty**

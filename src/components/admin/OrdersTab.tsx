@@ -13,6 +13,7 @@ import {
   needsShippingLabel,
   refundOrder,
 } from '../../lib/orders'
+import { readShowCancelledOrders, writeShowCancelledOrders } from '../../lib/admin-preferences'
 import { formatCurrency } from '../../lib/utils'
 import { logger } from '../../lib/logger'
 import { toast } from 'sonner'
@@ -26,6 +27,7 @@ export function OrdersTab({ initialStatus }: { initialStatus?: string } = {}) {
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>(
     ORDER_STATUSES.includes(initialStatus as OrderStatus) ? (initialStatus as OrderStatus) : 'all'
   )
+  const [showCancelled, setShowCancelled] = useState(readShowCancelledOrders)
   const [detailId, setDetailId] = useState<string | null>(null)
   // The API pages at 20 by default, and the list once stopped there without
   // saying so: 49 orders, 20 on screen, no way to reach the rest.
@@ -36,7 +38,11 @@ export function OrdersTab({ initialStatus }: { initialStatus?: string } = {}) {
     setLoading(true)
     try {
       const result = await adminListOrders({
-        ...(statusFilter === 'all' ? {} : { status: statusFilter }),
+        ...(statusFilter === 'all'
+          ? showCancelled
+            ? {}
+            : { excludeStatus: 'cancelled' }
+          : { status: statusFilter }),
         page,
         limit: PAGE_SIZE,
       })
@@ -47,7 +53,7 @@ export function OrdersTab({ initialStatus }: { initialStatus?: string } = {}) {
       toast.error('Erro ao carregar pedidos')
     }
     setLoading(false)
-  }, [statusFilter, page])
+  }, [statusFilter, page, showCancelled])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on mount/filter change
@@ -86,25 +92,51 @@ export function OrdersTab({ initialStatus }: { initialStatus?: string } = {}) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <CardTitle>Pedidos</CardTitle>
-            <CardDescription>Acompanhe e gerencie os pedidos da loja</CardDescription>
+            <CardDescription>
+              {showCancelled
+                ? 'Acompanhe e gerencie os pedidos da loja'
+                : 'Cancelados ocultos. Pendentes, pagos e estornados continuam nesta lista.'}
+            </CardDescription>
           </div>
 
-          <select
-            value={statusFilter}
-            aria-label="Filtrar pedidos por status"
-            onChange={(e) => {
-              setStatusFilter(e.target.value as OrderStatus | 'all')
-              setPage(1)
-            }}
-            className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            <option value="all">Todos os status</option>
-            {ORDER_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {ORDER_STATUS_META[s].label}
-              </option>
-            ))}
-          </select>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+            <select
+              value={statusFilter}
+              aria-label="Filtrar pedidos por status"
+              onChange={(e) => {
+                const value = e.target.value as OrderStatus | 'all'
+                setStatusFilter(value)
+                setPage(1)
+                if (value === 'cancelled' && !showCancelled) {
+                  setShowCancelled(true)
+                  writeShowCancelledOrders(true)
+                }
+              }}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
+            >
+              <option value="all">Todos os status</option>
+              {ORDER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {ORDER_STATUS_META[s].label}
+                </option>
+              ))}
+            </select>
+            <label className="flex min-h-10 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-primary"
+                checked={showCancelled}
+                onChange={(e) => {
+                  const next = e.target.checked
+                  setShowCancelled(next)
+                  writeShowCancelledOrders(next)
+                  setPage(1)
+                  if (!next && statusFilter === 'cancelled') setStatusFilter('all')
+                }}
+              />
+              Mostrar cancelados
+            </label>
+          </div>
         </div>
       </CardHeader>
 
@@ -292,9 +324,11 @@ export function OrdersTab({ initialStatus }: { initialStatus?: string } = {}) {
                 <ClipboardList className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                 <p className="text-muted-foreground font-medium">Nenhum pedido encontrado</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {statusFilter === 'all'
-                    ? 'Os pedidos da loja aparecem aqui'
-                    : 'Nenhum pedido com este status'}
+                  {statusFilter === 'all' && !showCancelled
+                    ? 'Cancelados ficam de fora desta lista. Marque «Mostrar cancelados» para incluí-los.'
+                    : statusFilter === 'all'
+                      ? 'Os pedidos da loja aparecem aqui'
+                      : 'Nenhum pedido com este status'}
                 </p>
               </div>
             )}

@@ -273,9 +273,12 @@ export interface OrderListResult {
   unclaimedGuestOrders?: number
 }
 
-export async function adminListOrders(params: { status?: string; page?: number; limit?: number } = {}): Promise<OrderListResult> {
+export async function adminListOrders(
+  params: { status?: string; excludeStatus?: string; page?: number; limit?: number } = {}
+): Promise<OrderListResult> {
   const qs = new URLSearchParams()
   if (params.status) qs.set('status', params.status)
+  if (params.excludeStatus) qs.set('excludeStatus', params.excludeStatus)
   if (params.page) qs.set('page', String(params.page))
   if (params.limit) qs.set('limit', String(params.limit))
   const query = qs.toString()
