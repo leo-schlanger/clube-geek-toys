@@ -182,6 +182,7 @@ import {
   abandonCardOrder,
   buildOrderPix,
   getOrderStatus,
+  listOrders,
 } from './order.service.js';
 import { AppError } from '../middleware/error-handler.js';
 
@@ -2234,5 +2235,32 @@ describe('getOrderStatus', () => {
     pagarmeGetChargeMock.mockResolvedValue({ id: 'ch_pix', status: 'paid', amount: 12400 });
     processEventMock.mockRejectedValueOnce(new Error('db down'));
     expect((await getOrderStatus('o1'))?.status).toBe('paid');
+  });
+});
+
+describe('listOrders', () => {
+  function sqlOf(call: unknown[]): string {
+    return String(call[0]);
+  }
+
+  beforeEach(() => {
+    queryMock.mockImplementation(async (sql: string) => {
+      if (sql.includes('COUNT')) return { rows: [{ total: 3 }] };
+      return { rows: [] };
+    });
+  });
+
+  it('drops one status from the whole list, and an explicit status wins', async () => {
+    const hidden = await listOrders({ excludeStatus: 'cancelled', page: 1, limit: 25 });
+    expect(hidden.total).toBe(3);
+    expect(queryMock.mock.calls.map(sqlOf).every((sql) => sql.includes('status <> $1'))).toBe(true);
+    expect(queryMock.mock.calls[0][1]).toEqual(['cancelled', 25, 0]);
+
+    queryMock.mockClear();
+    await listOrders({ status: 'paid', excludeStatus: 'cancelled' });
+    const sql = queryMock.mock.calls.map(sqlOf);
+    expect(sql.every((line) => line.includes('status = $1'))).toBe(true);
+    expect(sql.some((line) => line.includes('status <>'))).toBe(false);
+    expect(queryMock.mock.calls[0][1][0]).toBe('paid');
   });
 });

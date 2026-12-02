@@ -152,11 +152,43 @@ describe('admin', () => {
   it('lists and opens orders', async () => {
     orders.listOrders.mockResolvedValue({ orders: [] });
     await api.get('/?status=paid&page=1&limit=20', { as: 'admin' });
-    expect(orders.listOrders).toHaveBeenCalledWith({ status: 'paid', page: 1, limit: 20 });
+    expect(orders.listOrders).toHaveBeenCalledWith({
+      status: 'paid',
+      excludeStatus: undefined,
+      page: 1,
+      limit: 20,
+    });
     orders.getOrderById.mockResolvedValueOnce({ id: ORDER }).mockResolvedValueOnce(null);
     expect((await api.get(`/${ORDER}`, { as: 'admin' })).status).toBe(200);
     expect(orders.getOrderById).toHaveBeenCalledWith(ORDER, true);
     expect((await api.get(`/${ORDER}`, { as: 'admin' })).status).toBe(404);
+  });
+
+  it('hides one status on the open list and keeps an explicit status', async () => {
+    orders.listOrders.mockResolvedValue({ orders: [], total: 0, page: 1, limit: 25 });
+    await api.get('/?excludeStatus=cancelled&page=1&limit=25', { as: 'admin' });
+    expect(orders.listOrders).toHaveBeenCalledWith({
+      status: undefined,
+      excludeStatus: 'cancelled',
+      page: 1,
+      limit: 25,
+    });
+
+    await api.get('/?status=paid&excludeStatus=cancelled', { as: 'admin' });
+    expect(orders.listOrders).toHaveBeenLastCalledWith({
+      status: 'paid',
+      excludeStatus: undefined,
+      page: undefined,
+      limit: undefined,
+    });
+
+    await api.get('/?excludeStatus=dropped', { as: 'admin' });
+    expect(orders.listOrders).toHaveBeenLastCalledWith({
+      status: undefined,
+      excludeStatus: undefined,
+      page: undefined,
+      limit: undefined,
+    });
   });
 
   it('changes status, confirms PIX, refunds and sets tracking', async () => {

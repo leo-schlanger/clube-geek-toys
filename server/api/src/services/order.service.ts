@@ -1423,13 +1423,24 @@ export async function getOrderStatus(
   return { id: row.id, status: row.status, orderNumber: row.order_number };
 }
 
-export async function listOrders(opts: { status?: string; page?: number; limit?: number }) {
+export async function listOrders(opts: {
+  status?: string;
+  excludeStatus?: string;
+  page?: number;
+  limit?: number;
+}) {
   const conditions: string[] = [];
   const params: unknown[] = [];
   let i = 1;
+  // An explicit status wins. Hiding cancelled on the "all" view must not
+  // empty the list when the admin picks Cancelado in the filter.
+  // The cut is in SQL so page totals match what the list shows.
   if (opts.status) {
     conditions.push(`status = $${i++}`);
     params.push(opts.status);
+  } else if (opts.excludeStatus) {
+    conditions.push(`status <> $${i++}`);
+    params.push(opts.excludeStatus);
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const limit = Math.max(1, Math.min(opts.limit || 20, 100));

@@ -14,7 +14,7 @@ import {
   type MonthlyReportData,
   type OverviewReport,
 } from './reports'
-import { formatRange, reportBasename, revenueTotals } from './report-format'
+import { formatRange, includesCancelled, reportBasename, revenueTotals, type ReportView } from './report-format'
 import { COMPANY } from './company'
 
 const MONEY = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
@@ -96,7 +96,8 @@ function growth(current: number, previous: number): number | null {
  * The period report as a workbook: summary first, then every sale, then the
  * cuts (by day, product, category, payment method) the PDF only summarises.
  */
-export function buildReportWorkbook(report: OverviewReport): ExcelJS.Workbook {
+export function buildReportWorkbook(report: OverviewReport, view?: ReportView): ExcelJS.Workbook {
+  const showCancelled = includesCancelled(view)
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Clube GeekPop & Toys'
   wb.company = COMPANY.legalName
@@ -173,10 +174,12 @@ export function buildReportWorkbook(report: OverviewReport): ExcelJS.Workbook {
 
   section('Não realizado (fora da receita)')
   money('Aguardando pagamento', sales.pendingRevenue).getCell(3).value = `${sales.pendingOrders} pedido(s)`
-  money('Cancelados (soma de todas as tentativas)', sales.cancelledRevenue).getCell(3).value =
-    `${sales.cancelledOrders} tentativa(s)`
-  money('Cancelados (maior carrinho de cada cliente)', sales.cancelledCartsValue ?? 0).getCell(3).value =
-    `${sales.cancelledCustomers ?? 0} cliente(s)`
+  if (showCancelled) {
+    money('Cancelados (soma de todas as tentativas)', sales.cancelledRevenue).getCell(3).value =
+      `${sales.cancelledOrders} tentativa(s)`
+    money('Cancelados (maior carrinho de cada cliente)', sales.cancelledCartsValue ?? 0).getCell(3).value =
+      `${sales.cancelledCustomers ?? 0} cliente(s)`
+  }
   money('Estornados (loja)', sales.refundedRevenue).getCell(3).value = `${sales.refundedOrders} pedido(s)`
   money('Estornados (clube)', club.refunded).getCell(3).value = `${club.refundedPayments} pagamento(s)`
 
@@ -224,7 +227,7 @@ export function buildReportWorkbook(report: OverviewReport): ExcelJS.Workbook {
     { header: 'Frete', key: 'shipping', width: 12, numFmt: MONEY },
     { header: 'Total', key: 'total', width: 14, numFmt: MONEY },
   ])
-  const entries = report.ledger?.entries ?? []
+  const entries = (report.ledger?.entries ?? []).filter((entry) => showCancelled || entry.status !== 'cancelled')
   for (const entry of entries) {
     ledger.addRow({
       at: rioWallClock(entry.at),

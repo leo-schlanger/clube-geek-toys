@@ -108,6 +108,11 @@ function makeReport(): OverviewReport {
           subtotal: 120, discount: 0, shipping: 0, total: 120, counted: false,
         },
         {
+          kind: 'shop', id: 'o3', reference: '#50', at: '2026-10-14T12:00:00.000Z', customer: 'Cliente Aguardando',
+          description: '1x Caneca', method: 'pix', channel: 'retail', installments: null, status: 'pending',
+          subtotal: 80, discount: 0, shipping: 0, total: 80, counted: false,
+        },
+        {
           kind: 'ticket', id: 't1', reference: 'R-MMS3', at: '2026-10-15T22:00:00.000Z', customer: 'Adriana Cravo',
           description: '3 ingresso(s) - Halloween K-Pop', method: 'pix', channel: null, installments: null,
           status: 'confirmed', subtotal: 75, discount: 0, shipping: 0, total: 75, counted: true,
@@ -121,6 +126,7 @@ function makeReport(): OverviewReport {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   mocks.getOverviewReport.mockResolvedValue(makeReport())
 })
 
@@ -175,8 +181,13 @@ describe('FinancePanel', () => {
 
     expect(screen.getByText('Adriana Cravo')).toBeInTheDocument()
     expect(screen.queryByText('Cliente Sem Pagar')).not.toBeInTheDocument()
+    expect(screen.queryByText('Cliente Aguardando')).not.toBeInTheDocument()
 
     await user.click(screen.getByLabelText(/Mostrar não pagos/))
+    expect(screen.getByText('Cliente Aguardando')).toBeInTheDocument()
+    expect(screen.queryByText('Cliente Sem Pagar')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: /Mostrar cancelados/ }))
     expect(screen.getByText('Cliente Sem Pagar')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Ingresso' }))
@@ -185,8 +196,14 @@ describe('FinancePanel', () => {
   })
 
   it('keeps money that did not come in apart from the revenue', async () => {
+    const user = userEvent.setup()
     render(<FinancePanel />)
     await screen.findByText('Fora da receita')
+    // Waiting money only, until cancelled carts are asked for.
+    expect(screen.getByText(/R\$ 80,00 que não ficaram com a loja/)).toBeInTheDocument()
+    expect(screen.queryByText(/1 cliente\(s\), 2 tentativa\(s\)/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: /Mostrar cancelados/ }))
     // 80 waiting + the largest cancelled cart of the one customer who retried.
     expect(screen.getByText(/R\$ 200,00 que não ficaram com a loja/)).toBeInTheDocument()
     expect(screen.getByText(/1 cliente\(s\), 2 tentativa\(s\)/)).toBeInTheDocument()
@@ -199,11 +216,15 @@ describe('FinancePanel', () => {
 
     await user.click(screen.getByRole('button', { name: /Excel/ }))
     await waitFor(() => expect(mocks.downloadWorkbook).toHaveBeenCalledWith({ wb: true }, 'relatorio.xlsx'))
-    expect(mocks.buildReportWorkbook).toHaveBeenCalledWith(makeReport())
+    expect(mocks.buildReportWorkbook).toHaveBeenCalledWith(makeReport(), { showCancelled: false })
 
     await user.click(screen.getByRole('button', { name: /PDF/ }))
     await waitFor(() => expect(mocks.downloadPDF).toHaveBeenCalledWith(new Uint8Array([1]), 'relatorio.pdf'))
-    expect(mocks.generateReportPDF).toHaveBeenCalledWith(makeReport())
+    expect(mocks.generateReportPDF).toHaveBeenCalledWith(makeReport(), { showCancelled: false })
+
+    await user.click(screen.getByRole('checkbox', { name: /Mostrar cancelados/ }))
+    await user.click(screen.getByRole('button', { name: /Excel/ }))
+    await waitFor(() => expect(mocks.buildReportWorkbook).toHaveBeenLastCalledWith(makeReport(), { showCancelled: true }))
   })
 
   it('says the report failed instead of showing zeros', async () => {

@@ -20,21 +20,23 @@ export function CookieConsent() {
   const bannerRef = useRef<HTMLDivElement>(null)
   const atTop = cookieBannerAtTop(useLocation().pathname)
 
-  // While the banner is up, pad the page by its height so nothing (the
-  // login button, a form's last field) stays stuck behind it.
+  // While the banner is up, pad the page by its height so nothing stays
+  // stuck behind it. Form routes pin the banner to the top (the submit
+  // button is low on a phone); everything else pins it to the bottom.
   useEffect(() => {
     const el = bannerRef.current
-    if (!visible || !el || atTop) return
+    if (!visible || !el) return
     const body = document.body
-    const previous = body.style.paddingBottom
+    const edge = atTop ? 'paddingTop' : 'paddingBottom'
+    const previous = body.style[edge]
     const sync = () => {
-      body.style.paddingBottom = `${el.offsetHeight}px`
+      body.style[edge] = `${el.offsetHeight}px`
     }
     sync()
     window.addEventListener('resize', sync)
     return () => {
       window.removeEventListener('resize', sync)
-      body.style.paddingBottom = previous
+      body.style[edge] = previous
     }
   }, [visible, atTop])
 

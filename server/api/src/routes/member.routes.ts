@@ -8,6 +8,7 @@ import * as paymentService from '../services/payment.service.js';
 import * as logService from '../services/log.service.js';
 import { query } from '../config/database.js';
 import { isValidCPF } from '../utils/cpf.js';
+import { parseBrazilianPhone } from '../utils/pagarme.js';
 import { CLUB_PLAN_PAYMENT_TYPE, MEMBER_SHOP_DISCOUNT } from '../types/index.js';
 import { checkCardToken, issueCardToken } from '../utils/card-token.js';
 import { isExpiryCurrent } from '../utils/club-date.js';
@@ -69,11 +70,18 @@ memberRouter.get('/verify/:id', publicLookupLimiter, async (req, res, next) => {
 
 memberRouter.use(authenticate);
 
+// Optional, but a filled phone must be one Pagar.me takes: a short one was
+// stored and then dropped by parseBrazilianPhone at checkout (qa 30/11/2026).
+const optionalPhone = z
+  .string()
+  .optional()
+  .refine((v) => !v || parseBrazilianPhone(v) !== null, 'Telefone inválido');
+
 const createMemberSchema = z.object({
   cpf: z.string().length(11).refine(isValidCPF, { message: 'CPF inválido' }),
   fullName: z.string().min(3).max(200),
   email: z.string().email(),
-  phone: z.string().optional(),
+  phone: optionalPhone,
   plan: z.enum(['club']).default('club'),
   paymentType: z.enum(['monthly', 'annual']).default(CLUB_PLAN_PAYMENT_TYPE),
 });
@@ -84,7 +92,7 @@ const updateMemberSchema = z.object({
   // is the member themselves, since an email change requires verification.
   email: z.string().email().optional(),
   cpf: z.string().length(11).refine(isValidCPF, { message: 'CPF inválido' }).optional(),
-  phone: z.string().optional(),
+  phone: optionalPhone,
   photoUrl: z.string().optional(),
   plan: z.enum(['club']).optional(),
   status: z.enum(['active', 'pending', 'inactive', 'expired']).optional(),

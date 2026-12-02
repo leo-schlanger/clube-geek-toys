@@ -6,6 +6,7 @@ import { updateMember } from '../lib/members'
 import { api } from '../lib/api-client'
 import { logger } from '../lib/logger'
 import { PASSWORD_MIN_LENGTH } from '../lib/password-validation'
+import { isValidBrazilianPhone } from '../lib/sanitize'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card'
@@ -27,7 +28,8 @@ import {
 // min 8 chars, 1 uppercase, 1 digit. Centralized in src/lib/password-validation.ts.
 const profileSchema = z.object({
   fullName: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres'),
-  phone: z.string().min(14, 'Telefone inválido').max(15, 'Telefone inválido'),
+  // Digits, not mask length: a phone saved as bare digits failed min(14).
+  phone: z.string().refine((val) => isValidBrazilianPhone(val), 'Telefone inválido'),
   email: z.string().email('Email inválido'),
   currentPassword: z.string().optional(),
   newPassword: z.string().optional(),

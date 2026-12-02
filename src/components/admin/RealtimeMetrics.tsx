@@ -145,7 +145,7 @@ export function RealtimeMetrics() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2">
-            <Activity className="h-5 w-5 text-primary" />
+            <Activity className="h-5 w-5 shrink-0 text-primary" />
             Métricas em Tempo Real
           </h2>
           <p className="text-sm text-muted-foreground">

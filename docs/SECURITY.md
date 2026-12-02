@@ -107,12 +107,13 @@ Todos os endpoints validam entrada com schemas Zod (request body, params e query
 
 ### Validações Específicas
 
-| Campo             | Validação                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| CPF               | Algoritmo de checksum (Módulo 11) + consulta Brasil API + unicidade no banco                                                      |
-| Email             | RFC 5322 + detecção de descartáveis (400+ domínios) + verificação DNS MX                                                          |
-| Senha             | Mínimo 8 caracteres + 1 maiúscula + 1 número                                                                                      |
-| Valores numéricos | Assinatura: validada contra `CLUB_PLAN_PRICE` (R$ 159,90). Loja: totais recalculados server-side a partir dos preços dos produtos |
+| Campo             | Validação                                                                                                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CPF               | Algoritmo de checksum (Módulo 11) + consulta Brasil API + unicidade no banco                                                                                                                                                                                                                              |
+| Email             | RFC 5322 + detecção de descartáveis (400+ domínios) + verificação DNS MX                                                                                                                                                                                                                                  |
+| Senha             | Mínimo 8 caracteres + 1 maiúscula + 1 número                                                                                                                                                                                                                                                              |
+| Telefone          | DDD + 8 ou 9 dígitos (aceita `+55` e o `0` de tronco): `isValidBrazilianPhone` no front, `parseBrazilianPhone` na API. No sócio (`POST`/`PATCH /members`) é opcional, mas preenchido tem de passar (30/11/2026: `min(10)` contava a máscara e deixava gravar 7 dígitos, e a Pagar.me ficava sem telefone) |
+| Valores numéricos | Assinatura: validada contra `CLUB_PLAN_PRICE` (R$ 159,90). Loja: totais recalculados server-side a partir dos preços dos produtos                                                                                                                                                                         |
 
 ### Sanitização
 
@@ -356,13 +357,14 @@ Logs são **imutáveis** (INSERT only, sem UPDATE/DELETE).
 
 ### Princípios Aplicados
 
-| Princípio            | Implementação                                                                          |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| Minimização de dados | Apenas dados essenciais (clube: nome, email, CPF, telefone; loja: endereço de entrega) |
-| Consentimento        | Checkbox explícito durante o cadastro                                                  |
-| Finalidade           | Clube + loja própria (pedidos, frete, avaliações, crédito de loja)                     |
-| Mascaramento         | CPF exibido como `***.***.789-00` na interface                                         |
-| Não compartilhamento | Pagar.me (pagamentos), Resend (email), ViaCEP/Melhor Envio (frete)                     |
+| Princípio            | Implementação                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Minimização de dados | Apenas dados essenciais (clube: nome, email, CPF, telefone; loja: endereço de entrega)                                                                             |
+| Consentimento        | Checkbox explícito durante o cadastro                                                                                                                              |
+| Finalidade           | Clube + loja própria (pedidos, frete, avaliações, crédito de loja)                                                                                                 |
+| Mascaramento         | CPF exibido como `***.***.789-00` na interface                                                                                                                     |
+| Rascunho do cadastro | `localStorage` guarda só nome e telefone (`lib/register-draft.ts`), expira em 7 dias e sai ao criar o sócio ou ao «começar novo»; nunca CPF nem senha (30/11/2026) |
+| Não compartilhamento | Pagar.me (pagamentos), Resend (email), ViaCEP/Melhor Envio (frete)                                                                                                 |
 
 ### Direitos do Titular (API)
 

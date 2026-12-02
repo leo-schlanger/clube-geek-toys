@@ -89,9 +89,30 @@ describe('ProductCard', () => {
     expect(img.getAttribute('src')).toBe(photo)
     expect(img.style.display).not.toBe('none')
 
-    // The original fails too: the "Sem foto" placeholder.
+    const placeholder = screen.getByText('Sem foto').parentElement!
+    expect(placeholder.classList).toContain('hidden')
+
+    // The original fails too: the "Sem foto" placeholder, as a centred flex
+    // box (qa 30/11/2026: tailwind-merge dropped `flex` next to `hidden`, so
+    // removing `hidden` left a block with the icon in the corner).
     fireEvent.error(img)
     expect(img.style.display).toBe('none')
+    expect(placeholder.classList).toContain('flex')
+    expect(placeholder.classList).not.toContain('hidden')
+    expect(placeholder.classList).toContain('items-center')
+    expect(placeholder.classList).toContain('justify-center')
+  })
+
+  it('shows the "Sem foto" placeholder as a centred flex box when there is no photo', () => {
+    render(
+      <MemoryRouter>
+        <ProductCard product={{ ...product, images: [] }} />
+      </MemoryRouter>
+    )
+    const placeholder = screen.getByText('Sem foto').parentElement!
+    expect(placeholder.classList).toContain('flex')
+    expect(placeholder.classList).not.toContain('hidden')
+    expect(placeholder.classList).not.toContain('absolute')
   })
 
   it('leaves a pasted external photo without srcset', () => {

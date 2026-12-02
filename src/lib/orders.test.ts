@@ -113,7 +113,17 @@ describe('orders API client', () => {
       })
       .mockResolvedValueOnce({ data: { id: 'o1' }, status: 200 })
     expect(await adminListOrders({ status: 'paid' })).toMatchObject({ total: 0 })
+    expect(mockedApi.get).toHaveBeenCalledWith('/orders?status=paid')
     expect(await getOrder('o1')).toMatchObject({ id: 'o1' })
+  })
+
+  it('adminListOrders asks the server to leave a status out', async () => {
+    mockedApi.get.mockResolvedValueOnce({
+      data: { orders: [], total: 4, page: 1, limit: 25 },
+      status: 200,
+    })
+    expect(await adminListOrders({ excludeStatus: 'cancelled', page: 1, limit: 25 })).toMatchObject({ total: 4 })
+    expect(mockedApi.get).toHaveBeenCalledWith('/orders?excludeStatus=cancelled&page=1&limit=25')
   })
 
   it("a refused status change throws the server's reason", async () => {

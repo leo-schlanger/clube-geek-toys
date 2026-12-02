@@ -4,7 +4,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { logger } from '../lib/logger'
-import { sanitizeName, normalizeEmail, normalizePhone, normalizeCPF } from '../lib/sanitize'
+import { sanitizeName, normalizeEmail, normalizePhone, normalizeCPF, isValidBrazilianPhone } from '../lib/sanitize'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
@@ -49,7 +49,7 @@ const memberSchema = z.object({
   fullName: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres'),
   email: z.string().email('Email inválido'),
   cpf: z.string().refine((val) => validateCPF(val), 'CPF inválido'),
-  phone: z.string().min(10, 'Telefone inválido'),
+  phone: z.string().refine((val) => isValidBrazilianPhone(val), 'Telefone inválido'),
   plan: z.literal('club'),
   paymentType: z.enum(['monthly', 'annual']),
   status: z.enum(['active', 'pending', 'inactive', 'expired']).optional(),
@@ -359,7 +359,7 @@ export function MemberModal({ mode, member, onClose, onSuccess }: MemberModalPro
               <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
                 <div className="flex items-center gap-3">
                   <Badge variant="club" className="gap-1">
-                    <Star className="h-4 w-4" />
+                    <Star className="h-4 w-4 shrink-0" />
                     {PLANS[member.plan].name}
                   </Badge>
                   <Badge

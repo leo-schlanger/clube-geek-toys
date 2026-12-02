@@ -11,7 +11,7 @@
 
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
 import { LEDGER_KIND_LABEL, LEDGER_STATUS_LABEL, PAYMENT_METHOD_LABEL, type OverviewReport, type OverviewPeriod } from './reports'
-import { formatRange, reportBasename, revenueTotals } from './report-format'
+import { formatRange, includesCancelled, reportBasename, revenueTotals, type ReportView } from './report-format'
 import { COMPANY } from './company'
 
 // Kept importable from here: the PDF tests and older callers read them from this module.
@@ -57,6 +57,35 @@ function money(value: number): string {
 
 function integer(value: number): string {
   return value.toLocaleString('pt-BR')
+}
+
+/** The "Não realizado" block. Cancelled lines appear only when the admin asked for them. */
+export function unrealizedPdfBlock(
+  sales: OverviewReport['sales'],
+  club: OverviewReport['club'],
+  showCancelled: boolean,
+): { rows: [string, string][]; note: string } {
+  const rows: [string, string][] = [
+    ['Aguardando pagamento', `${integer(sales.pendingOrders)} - ${money(sales.pendingRevenue ?? 0)}`],
+  ]
+  if (showCancelled) {
+    rows.push([
+      'Cancelados',
+      `${integer(sales.cancelledCustomers)} cliente(s), ${integer(sales.cancelledOrders)} tentativa(s) - ${money(sales.cancelledCartsValue)}`,
+    ])
+  }
+  rows.push(
+    ['Estornados no período (loja)', `${integer(sales.refundedOrders)} - ${money(sales.refundedRevenue ?? 0)}`],
+    ['Estornados no período (clube)', `${integer(club.refundedPayments ?? 0)} - ${money(club.refunded ?? 0)}`],
+  )
+  return {
+    rows,
+    note: showCancelled
+      ? 'Cancelado inclui PIX vencido e cartão recusado ou abandonado, e conta o maior carrinho de cada cliente: ' +
+          `somando todas as tentativas daria ${money(sales.cancelledRevenue)}. Estorno de venda de período anterior ` +
+          'é descontado da receita; o resto deste bloco nunca entrou nela.'
+      : 'Estorno de venda de período anterior é descontado da receita; o resto deste bloco nunca entrou nela.',
+  }
 }
 
 /** Growth vs the same window one period back. */
@@ -335,7 +364,8 @@ export function reportFilename(report: OverviewReport): string {
  * Ordered the way a manager reads it: total first, then where it came from
  * (shop vs club), then what sold, then what the shelf looks like right now.
  */
-export async function generateReportPDF(report: OverviewReport): Promise<Uint8Array> {
+export async function generateReportPDF(report: OverviewReport, view?: ReportView): Promise<Uint8Array> {
+  const showCancelled = includesCancelled(view)
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -394,20 +424,9 @@ export async function generateReportPDF(report: OverviewReport): Promise<Uint8Ar
   layout.note('Receita conta apenas pedidos pagos, em separação, enviados ou entregues.')
 
   layout.section('Não realizado')
-  layout.rows([
-    ['Aguardando pagamento', `${integer(sales.pendingOrders)} - ${money(sales.pendingRevenue ?? 0)}`],
-    [
-      'Cancelados',
-      `${integer(sales.cancelledCustomers)} cliente(s), ${integer(sales.cancelledOrders)} tentativa(s) - ${money(sales.cancelledCartsValue)}`,
-    ],
-    ['Estornados no período (loja)', `${integer(sales.refundedOrders)} - ${money(sales.refundedRevenue ?? 0)}`],
-    ['Estornados no período (clube)', `${integer(club.refundedPayments ?? 0)} - ${money(club.refunded ?? 0)}`],
-  ])
-  layout.note(
-    'Cancelado inclui PIX vencido e cartão recusado ou abandonado, e conta o maior carrinho de cada cliente: ' +
-      `somando todas as tentativas daria ${money(sales.cancelledRevenue)}. Estorno de venda de período anterior ` +
-      'é descontado da receita; o resto deste bloco nunca entrou nela.'
-  )
+  const unrealized = unrealizedPdfBlock(sales, club, showCancelled)
+  layout.rows(unrealized.rows)
+  layout.note(unrealized.note)
 
   const byMethod = report.byMethod ?? []
   if (byMethod.length > 0) {
