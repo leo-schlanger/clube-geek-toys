@@ -7,6 +7,7 @@ import { validateEmail } from '../lib/email-validation'
 import { createMember, isCPFRegistered } from '../lib/members'
 import { getMemberByUserId } from '../lib/members'
 import { getMemberContract } from '../lib/contract-storage'
+import { readRegisterDraft, saveRegisterDraft, clearRegisterDraft } from '../lib/register-draft'
 import { CLUB_PLAN, CURRENT_PAYMENT_TYPE, paymentTypeLabel, type PlanType, type PaymentType, type ContractData } from '../types'
 import { formatCurrency } from '../lib/utils'
 import { motion } from 'framer-motion'
@@ -25,7 +26,7 @@ import { StepContract } from '../components/registration/StepContract'
 import { StepPayment } from '../components/registration/StepPayment'
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-const DRAFT_KEY = 'clube_geek_register_draft'
+const DRAFT_SAVE_DELAY_MS = 2000
 
 export default function Register() {
   const navigate = useNavigate()
@@ -60,7 +61,12 @@ export default function Register() {
 
   // Draft state
   const [showDraftPrompt, setShowDraftPrompt] = useState(false)
+  const showDraftPromptRef = useRef(false)
   const draftCheckedRef = useRef(false)
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Remounts StepPersonalData so a restored draft fills the form
+  // (useForm reads defaultValues only on mount).
+  const [draftVersion, setDraftVersion] = useState(0)
 
   // Double-submit guard
   const isSubmittingRef = useRef(false)
@@ -118,29 +124,38 @@ export default function Register() {
   }, [user, emailVerified, initialCheckDone, navigate])
 
   // ─── Draft auto-save ──────────────────────────────────────────────────────
+  // Saved from the form as it is typed (name and phone only, see
+  // lib/register-draft.ts). memberData is filled only after the member is
+  // created, so saving from it never stored anything (qa 30/11/2026).
+  function setDraftPrompt(show: boolean) {
+    showDraftPromptRef.current = show
+    setShowDraftPrompt(show)
+  }
+
+  function cancelDraftSave() {
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
+    draftTimerRef.current = null
+  }
+
   useEffect(() => {
     if (draftCheckedRef.current) return
     draftCheckedRef.current = true
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY)
-      if (raw) {
-        const draft = JSON.parse(raw)
-        if (draft?.fullName) setShowDraftPrompt(true)
-      }
-    } catch { /* ignore corrupt data */ }
+    if (readRegisterDraft()) setDraftPrompt(true)
   }, [])
 
-  useEffect(() => {
-    if (step > 1 || !memberData.fullName) return
-    const timeout = setTimeout(() => {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({
-        fullName: memberData.fullName,
-        phone: memberData.phone,
-        cpf: memberData.cpf,
-      }))
-    }, 2000)
-    return () => clearTimeout(timeout)
-  }, [memberData.fullName, memberData.phone, memberData.cpf, step])
+  useEffect(() => () => {
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
+  }, [])
+
+  const handleDraftChange = useCallback((values: { fullName: string; phone: string }) => {
+    // While the prompt is open, the stored draft is still the person's choice.
+    if (showDraftPromptRef.current) return
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
+    draftTimerRef.current = setTimeout(() => {
+      draftTimerRef.current = null
+      saveRegisterDraft(values)
+    }, DRAFT_SAVE_DELAY_MS)
+  }, [])
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
   function completeStep(n: number) {
@@ -148,25 +163,19 @@ export default function Register() {
   }
 
   function loadDraft() {
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY)
-      if (raw) {
-        const draft = JSON.parse(raw)
-        if (draft.fullName) setMemberData(prev => ({
-          ...prev,
-          fullName: draft.fullName,
-          phone: draft.phone || '',
-          cpf: draft.cpf || '',
-        }))
-        toast.success('Cadastro em andamento restaurado.')
-      }
-    } catch { /* ignore */ }
-    setShowDraftPrompt(false)
+    const draft = readRegisterDraft()
+    if (draft) {
+      setMemberData(prev => ({ ...prev, fullName: draft.fullName, phone: draft.phone }))
+      setDraftVersion(v => v + 1)
+      toast.success('Cadastro em andamento restaurado.')
+    }
+    setDraftPrompt(false)
   }
 
   function discardDraft() {
-    localStorage.removeItem(DRAFT_KEY)
-    setShowDraftPrompt(false)
+    cancelDraftSave()
+    clearRegisterDraft()
+    setDraftPrompt(false)
     toast.info('Formulário limpo.')
   }
 
@@ -312,7 +321,8 @@ export default function Register() {
           phone: data.phone,
           memberId: member!.id,
         }))
-        localStorage.removeItem(DRAFT_KEY)
+        cancelDraftSave()
+        clearRegisterDraft()
         toast.success('Dados salvos!', { id: 'reg-progress' })
         completeStep(1)
         setStep(2) // Go to contract
@@ -442,7 +452,9 @@ export default function Register() {
 
         {step === 1 && accountCreated && (
           <StepPersonalData
+            key={draftVersion}
             onNext={handlePersonalDataComplete}
+            onDraftChange={handleDraftChange}
             onBack={() => {
               if (accountAlreadyExists) {
                 toast.info('Sua conta já existe. Complete os dados abaixo.')

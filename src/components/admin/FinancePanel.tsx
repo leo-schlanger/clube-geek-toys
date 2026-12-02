@@ -26,6 +26,7 @@ import {
   type LedgerEntry,
   type OverviewReport,
 } from '../../lib/reports'
+import { readShowCancelledOrders, writeShowCancelledOrders } from '../../lib/admin-preferences'
 import { formatRange, revenueTotals } from '../../lib/report-format'
 import {
   previousMonth,
@@ -142,7 +143,7 @@ function LedgerStatus({ entry }: { entry: LedgerEntry }) {
   return <Badge variant={entry.counted ? 'secondary' : 'outline'}>{label}</Badge>
 }
 
-function SalesLedger({ report }: { report: OverviewReport }) {
+function SalesLedger({ report, showCancelled }: { report: OverviewReport; showCancelled: boolean }) {
   const isMobile = useIsMobile()
   const [kind, setKind] = useState<KindFilter>('all')
   const [showUnpaid, setShowUnpaid] = useState(false)
@@ -150,10 +151,12 @@ function SalesLedger({ report }: { report: OverviewReport }) {
 
   const entries = useMemo(
     () =>
-      report.ledger.entries.filter(
-        (entry) => (kind === 'all' || entry.kind === kind) && (showUnpaid || entry.counted)
-      ),
-    [report, kind, showUnpaid]
+      report.ledger.entries.filter((entry) => {
+        if (kind !== 'all' && entry.kind !== kind) return false
+        if (entry.status === 'cancelled') return showCancelled
+        return showUnpaid || entry.counted
+      }),
+    [report, kind, showUnpaid, showCancelled]
   )
   const shownTotal = entries.filter((e) => e.counted).reduce((sum, e) => sum + e.total, 0)
   const page = entries.slice(0, visible)
@@ -191,7 +194,7 @@ function SalesLedger({ report }: { report: OverviewReport }) {
               checked={showUnpaid}
               onChange={(e) => setShowUnpaid(e.target.checked)}
             />
-            Mostrar não pagos, cancelados e estornados
+            Mostrar não pagos e estornados
           </label>
         </div>
 
@@ -308,6 +311,7 @@ export function FinancePanel() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null)
+  const [showCancelled, setShowCancelled] = useState(readShowCancelledOrders)
 
   const financeQuery = useMemo(
     () => resolveFinanceQuery(preset, { month, start, end }, today),
@@ -339,10 +343,10 @@ export function FinancePanel() {
       if (format === 'pdf') {
         const { generateReportPDF, reportFilename } = await import('../../lib/report-pdf')
         const { downloadPDF } = await import('../../lib/contract-generator')
-        downloadPDF(await generateReportPDF(report), reportFilename(report))
+        downloadPDF(await generateReportPDF(report, { showCancelled }), reportFilename(report))
       } else {
         const { buildReportWorkbook, downloadWorkbook, reportExcelFilename } = await import('../../lib/report-excel')
-        await downloadWorkbook(buildReportWorkbook(report), reportExcelFilename(report))
+        await downloadWorkbook(buildReportWorkbook(report, { showCancelled }), reportExcelFilename(report))
       }
       toast.success(format === 'pdf' ? 'PDF gerado.' : 'Planilha gerada.')
     } catch (err) {
@@ -427,6 +431,21 @@ export function FinancePanel() {
             </p>
           )}
 
+          <label className="flex min-h-10 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              checked={showCancelled}
+              onChange={(e) => {
+                const next = e.target.checked
+                setShowCancelled(next)
+                writeShowCancelledOrders(next)
+              }}
+            />
+            Mostrar cancelados
+            <span className="text-muted-foreground">A receita não muda.</span>
+          </label>
+
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {report && (
               <p className="text-sm text-muted-foreground sm:mr-auto">
@@ -470,19 +489,45 @@ export function FinancePanel() {
 
       {loading && !report && <p className="text-sm text-muted-foreground">Carregando o financeiro...</p>}
 
-      {report && !error && <FinanceReport report={report} loading={loading} />}
+      {report && !error && <FinanceReport report={report} loading={loading} showCancelled={showCancelled} />}
     </div>
   )
 }
 
-function FinanceReport({ report, loading }: { report: OverviewReport; loading: boolean }) {
+function FinanceReport({
+  report,
+  loading,
+  showCancelled,
+}: {
+  report: OverviewReport
+  loading: boolean
+  showCancelled: boolean
+}) {
   const { sales, club, tickets, margin, products, previous } = report
   const totals = revenueTotals(report)
   const bucket = report.series.bucket
   const chartData = report.series.points.map((p) => ({ ...p, label: shortDate(p.date, bucket) }))
   // Each lost cart once, not every retry of it: one customer trying a refused
-  // card ten times is not ten sales lost.
-  const unrealized = sales.pendingRevenue + sales.cancelledCartsValue + sales.refundedRevenue + club.refunded
+  // card ten times is not ten sales lost. Hidden cancelled carts leave this sum.
+  const unrealized =
+    sales.pendingRevenue +
+    sales.refundedRevenue +
+    club.refunded +
+    (showCancelled ? sales.cancelledCartsValue : 0)
+  const outsideRevenue: [string, string, number][] = [
+    ['Aguardando pagamento', String(sales.pendingOrders), sales.pendingRevenue],
+  ]
+  if (showCancelled) {
+    outsideRevenue.push([
+      'Cancelados (PIX vencido, cartão recusado ou abandonado)',
+      `${sales.cancelledCustomers} cliente(s), ${sales.cancelledOrders} tentativa(s)`,
+      sales.cancelledCartsValue,
+    ])
+  }
+  outsideRevenue.push(
+    ['Estornados na loja no período', String(sales.refundedOrders), sales.refundedRevenue],
+    ['Estornados no clube no período', String(club.refundedPayments), club.refunded],
+  )
   const priorRefunds = sales.priorRefunds + club.priorRefunds
 
   return (
@@ -651,25 +696,16 @@ function FinanceReport({ report, loading }: { report: OverviewReport; loading: b
           </CardHeader>
           <CardContent>
             <dl className="space-y-2 text-sm">
-              {[
-                ['Aguardando pagamento', `${sales.pendingOrders}`, sales.pendingRevenue],
-                [
-                  'Cancelados (PIX vencido, cartão recusado ou abandonado)',
-                  `${sales.cancelledCustomers} cliente(s), ${sales.cancelledOrders} tentativa(s)`,
-                  sales.cancelledCartsValue,
-                ],
-                ['Estornados na loja no período', `${sales.refundedOrders}`, sales.refundedRevenue],
-                ['Estornados no clube no período', `${club.refundedPayments}`, club.refunded],
-              ].map(([label, count, value]) => (
-                <div key={label as string} className="flex items-baseline justify-between gap-3">
+              {outsideRevenue.map(([label, count, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3">
                   <dt className="min-w-0">
-                    {label} <span className="text-muted-foreground">({count as string})</span>
+                    {label} <span className="text-muted-foreground">({count})</span>
                   </dt>
-                  <dd className="shrink-0 font-semibold tabular-nums">{formatCurrency(value as number)}</dd>
+                  <dd className="shrink-0 font-semibold tabular-nums">{formatCurrency(value)}</dd>
                 </div>
               ))}
             </dl>
-            {sales.cancelledOrders > sales.cancelledCustomers && (
+            {showCancelled && sales.cancelledOrders > sales.cancelledCustomers && (
               <p className="mt-3 text-xs text-muted-foreground">
                 Nos cancelados conta o maior carrinho de cada cliente. Somando todas as tentativas daria{' '}
                 {formatCurrency(sales.cancelledRevenue)}, mas é o mesmo carrinho tentado várias vezes.
@@ -743,7 +779,7 @@ function FinanceReport({ report, loading }: { report: OverviewReport; loading: b
         </Card>
       </div>
 
-      <SalesLedger key={`${report.period.start}-${report.period.end}`} report={report} />
+      <SalesLedger key={`${report.period.start}-${report.period.end}`} report={report} showCancelled={showCancelled} />
     </div>
   )
 }

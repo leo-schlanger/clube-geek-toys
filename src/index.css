@@ -408,6 +408,13 @@
     @apply border-border;
   }
 
+  /* Icons keep their size in flex rows: without this, a wrapping label
+     squashed them (11×16 at 390 px, qa 30/11/2026). Base layer, so a
+     `shrink` utility still wins where shrinking is wanted. */
+  svg.lucide {
+    flex-shrink: 0;
+  }
+
   body {
     @apply bg-background text-foreground font-body antialiased;
   }

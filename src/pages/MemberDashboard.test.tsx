@@ -1,5 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { rioToday } from '../lib/club-date'
+
+/** Civil date on Rio's calendar, `days` ahead of today. Not an instant. */
+function civilPlus(days: number): string {
+  const [y, m, d] = rioToday().split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d + days))
+  const mm = String(t.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(t.getUTCDate()).padStart(2, '0')
+  return `${t.getUTCFullYear()}-${mm}-${dd}`
+}
 
 // ---------------------------------------------------------------------------
 // Mocks — declared before importing the component
@@ -149,7 +159,7 @@ const activeMember = {
   status: 'active' as const,
   paymentType: 'annual' as const,
   startDate: '2026-01-01',
-  expiryDate: '2027-01-01',
+  expiryDate: civilPlus(200),
   paymentCount: 1,
   createdAt: '2026-01-01',
   updatedAt: '2026-01-01',
@@ -338,8 +348,7 @@ describe('MemberDashboard', () => {
   })
 
   it('within 30 days: amber notice with Renovar, card still active', async () => {
-    const soon = new Date(Date.now() + 12 * 86_400_000 - 3_600_000).toISOString()
-    mockGetMemberByUserId.mockResolvedValue({ ...activeMember, expiryDate: soon })
+    mockGetMemberByUserId.mockResolvedValue({ ...activeMember, expiryDate: civilPlus(12) })
     render(<MemberDashboard />)
     expect(await screen.findByText('Sua carteirinha vence em 12 dias')).toBeInTheDocument()
     expect(screen.getByText('Vence em 12 dias')).toBeInTheDocument()

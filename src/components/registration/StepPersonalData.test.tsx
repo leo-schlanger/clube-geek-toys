@@ -34,7 +34,9 @@ vi.mock('../../lib/members', () => ({
   isCPFRegistered: (...args: unknown[]) => mockIsCPFRegistered(...args),
 }))
 
-vi.mock('../../lib/sanitize', () => ({
+vi.mock('../../lib/sanitize', async (importOriginal) => ({
+  // Real phone rule: the form must refuse what the server refuses.
+  isValidBrazilianPhone: (await importOriginal<typeof import('../../lib/sanitize')>()).isValidBrazilianPhone,
   sanitizeName: (n: string) => n,
   normalizePhone: (p: string) => p,
   normalizeCPF: (c: string) => c.replace(/\D/g, ''),
@@ -264,6 +266,49 @@ describe('StepPersonalData', () => {
         })
       }
     }
+  })
+
+  // min(10) counted mask characters: "(21) 99999" (7 digits) passed and
+  // Pagar.me got no phone (qa 30/11/2026). Family: every length the mask
+  // lets through (0–11 digits) and longer pastes, typed and pasted masked.
+  describe('phone needs DDD + 8 or 9 digits', () => {
+    const DIGITS = '21987654321999'
+    for (let n = 0; n <= DIGITS.length; n++) {
+      const typed = DIGITS.slice(0, n)
+      // The mask keeps 11 digits at most, so 12–14 typed end up as 11.
+      const kept = Math.min(n, 11)
+      const valid = kept === 10 || kept === 11
+      it(`${n} digits → ${valid ? 'accepted' : 'Telefone inválido'}`, async () => {
+        const { props } = renderStep()
+        fireEvent.change(screen.getByLabelText('Nome completo'), { target: { value: 'Maria Silva' } })
+        fireEvent.change(screen.getByLabelText('CPF'), { target: { value: '52998224725' } })
+        fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: typed } })
+        fireEvent.submit(screen.getByLabelText('CPF').closest('form')!)
+        if (valid) {
+          await waitFor(() => expect(props.onNext).toHaveBeenCalledTimes(1))
+          expect(screen.queryByText('Telefone inválido')).not.toBeInTheDocument()
+        } else {
+          await waitFor(() => expect(screen.getByText('Telefone inválido')).toBeInTheDocument())
+          expect(props.onNext).not.toHaveBeenCalled()
+        }
+      })
+    }
+  })
+
+  describe('draft', () => {
+    it('reports name and phone as typed, never the CPF', async () => {
+      const onDraftChange = vi.fn()
+      renderStep({ onDraftChange })
+      fireEvent.change(screen.getByLabelText('Nome completo'), { target: { value: 'Maria' } })
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '21987654321' } })
+      const calls = onDraftChange.mock.calls.length
+      fireEvent.change(screen.getByLabelText('CPF'), { target: { value: '52998224725' } })
+      expect(onDraftChange).toHaveBeenCalledTimes(calls)
+      expect(onDraftChange).toHaveBeenLastCalledWith({ fullName: 'Maria', phone: '(21) 98765-4321' })
+      for (const [arg] of onDraftChange.mock.calls) {
+        expect(Object.keys(arg).sort()).toEqual(['fullName', 'phone'])
+      }
+    })
   })
 
   // -----------------------------------------------------------------------

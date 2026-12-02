@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { formatRange, generateReportPDF, reportFilename, revenueTotals, toPdfText } from './report-pdf'
+import { formatRange, generateReportPDF, reportFilename, revenueTotals, toPdfText, unrealizedPdfBlock } from './report-pdf'
 import type { OverviewReport } from './reports'
 
 function makeReport(overrides: Partial<OverviewReport> = {}): OverviewReport {
@@ -146,6 +146,22 @@ describe('generateReportPDF', () => {
     expect(bytes.byteLength).toBeGreaterThan(1000)
     // %PDF- magic number
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe('%PDF-')
+  })
+
+  it('keeps cancelled figures out of the file until asked', () => {
+    const report = makeReport()
+    const hidden = unrealizedPdfBlock(report.sales, report.club, false)
+    expect(hidden.rows.map((row) => row[0])).toEqual([
+      'Aguardando pagamento',
+      'Estornados no período (loja)',
+      'Estornados no período (clube)',
+    ])
+    expect(hidden.note).not.toContain('Cancelado inclui')
+
+    const shown = unrealizedPdfBlock(report.sales, report.club, true)
+    expect(shown.rows.map((row) => row[0])).toContain('Cancelados')
+    expect(shown.rows.map((row) => row[0])).toContain('Aguardando pagamento')
+    expect(shown.note).toContain('somando todas as tentativas')
   })
 
   it('does not throw on product names the font cannot encode', async () => {

@@ -628,7 +628,7 @@ export default function ProductDetail() {
               </div>
 
               <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                <ShieldCheck className="h-4 w-4 text-green-700 dark:text-green-500" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-green-700 dark:text-green-500" />
                 Compra segura. Frete pelos Correios. Pagamento via PIX ou cartão.
               </div>
 

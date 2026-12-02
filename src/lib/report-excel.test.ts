@@ -115,6 +115,34 @@ describe('buildReportWorkbook', () => {
     expect(ws.getRow(3).getCell(5).value).toBe(40)
   })
 
+  it('leaves cancelled sales out of the summary and the ledger until asked', async () => {
+    const report = makeReport()
+    report.sales = {
+      ...report.sales,
+      cancelledOrders: 1,
+      cancelledRevenue: 30,
+      cancelledCustomers: 1,
+      cancelledCartsValue: 30,
+    }
+    report.ledger = {
+      entries: [
+        ...report.ledger.entries,
+        entry({ id: 'c1', reference: '#50', status: 'cancelled', counted: false, total: 30, customer: 'Desistiu' }),
+      ],
+      truncated: false,
+    }
+
+    const hidden = await roundTrip(buildReportWorkbook(report))
+    expect(hidden.getWorksheet('Resumo')!.getColumn(1).values).not.toContain('Cancelados (soma de todas as tentativas)')
+    expect(hidden.getWorksheet('Vendas')!.getColumn(4).values).not.toContain('Desistiu')
+    expect(hidden.getWorksheet('Vendas')!.getColumn(4).values).toContain('Larissa')
+
+    const shown = await roundTrip(buildReportWorkbook(report, { showCancelled: true }))
+    expect(shown.getWorksheet('Resumo')!.getColumn(1).values).toContain('Cancelados (soma de todas as tentativas)')
+    expect(shown.getWorksheet('Resumo')!.getColumn(1).values).toContain('Aguardando pagamento')
+    expect(shown.getWorksheet('Vendas')!.getColumn(4).values).toContain('Desistiu')
+  })
+
   it('names the file like the PDF', () => {
     expect(reportExcelFilename(makeReport())).toBe('relatorio-geekpop-month-2026-10.xlsx')
   })

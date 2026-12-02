@@ -71,9 +71,11 @@ describe('CookieConsent', () => {
     expect(screen.getByText('Este site utiliza cookies')).toBeInTheDocument()
   })
 
-  // On a phone the banner covered the submit button of the login form
+  // On a phone the banner covered the submit button of the login form, so it
+  // sits at the top and the page pads by the same height (the link and logo
+  // on /cadastro are in normal flow).
   it.each(['/login', '/entrar', '/cadastro', '/recuperar-senha', '/checkout', '/atacado/checkout'])(
-    'sits at the top on the form screen %s, without padding the page',
+    'sits at the top on the form screen %s and pads the page from the top',
     async (path) => {
       renderConsent(path)
       await act(async () => {
@@ -82,6 +84,7 @@ describe('CookieConsent', () => {
       const banner = screen.getByText('Este site utiliza cookies').closest('.fixed')
       expect(banner).toHaveClass('top-0')
       expect(document.body.style.paddingBottom).toBe('')
+      expect(document.body.style.paddingTop).not.toBe('')
     }
   )
 
