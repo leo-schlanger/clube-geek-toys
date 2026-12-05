@@ -39,18 +39,31 @@ function productListQuery(params: ProductListParams): string {
   return query ? `?${query}` : ''
 }
 
-/** Public: list active products with optional filters. */
-export async function listProducts(params: ProductListParams = {}): Promise<ProductListResult> {
+/**
+ * Public: list active products with optional filters.
+ *
+ * A failed call reads as an empty list unless `strict`; pages that turn an
+ * empty result into noindex pass `strict`, so a network error is not «empty».
+ */
+export async function listProducts(
+  params: ProductListParams = {},
+  { strict = false }: { strict?: boolean } = {}
+): Promise<ProductListResult> {
   const result = await api.get<ProductListResult>(`/products${productListQuery(params)}`, {
     skipAuth: true,
   })
+  if (strict) return unwrapApi(result, 'Não foi possível carregar os produtos')
   return result.data ?? { products: [], total: 0, page: 1, limit: 24 }
 }
 
-/** Public: single product by slug. */
+/**
+ * Public: single product by slug. Null only when the API answers 404; any
+ * other failure throws, so it is never shown (or noindexed) as «not found».
+ */
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   const result = await api.get<Product>(`/products/${slug}`, { skipAuth: true })
-  return result.data ?? null
+  if (result.status === 404) return null
+  return unwrapApi(result, 'Não foi possível carregar o produto')
 }
 
 /**
@@ -73,9 +86,10 @@ export async function bulkSetProductCategories(
   return result.data?.updated ?? 0
 }
 
-/** Public: active categories. */
-export async function listCategories(): Promise<Category[]> {
+/** Public: active categories. `strict` throws on failure instead of returning []. */
+export async function listCategories({ strict = false }: { strict?: boolean } = {}): Promise<Category[]> {
   const result = await api.get<Category[]>('/products/categories', { skipAuth: true })
+  if (strict) return unwrapApi(result, 'Não foi possível carregar as categorias')
   return result.data ?? []
 }
 

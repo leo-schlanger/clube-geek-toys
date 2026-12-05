@@ -24,6 +24,9 @@ const {
   buildProductShareHtml,
   buildStoreShareHtml,
   buildCategoryShareHtml,
+  buildProductSitemapXml,
+  listCategories,
+  CATEGORY_LISTED_SQL,
   MAX_PRODUCT_IMAGES,
   MAX_PRODUCT_VIDEOS,
 } = await import('./product.service.js');
@@ -259,6 +262,44 @@ describe('bulkSetProductCategories', () => {
       updated: 0,
     });
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('listCategories — listed flag (no link to an empty, noindex category page)', () => {
+  beforeEach(() => query.mockReset());
+
+  const row = (slug: string, listed?: boolean) => ({
+    id: slug, name: slug, slug, description: null, active: true, sort_order: 0,
+    parent_id: null, created_at: '', updated_at: '', ...(listed === undefined ? {} : { listed }),
+  });
+
+  it('public list carries listed from the same predicate as the sitemap', async () => {
+    query.mockResolvedValueOnce({ rows: [row('k-pop', true), row('anime', false)] });
+    const cats = await listCategories(false);
+    expect(query.mock.calls[0][0]).toContain(CATEGORY_LISTED_SQL);
+    expect(cats.map((c) => [c.slug, c.listed])).toEqual([['k-pop', true], ['anime', false]]);
+
+    // The sitemap keeps a category only through the same joins and filters.
+    query.mockReset();
+    query.mockResolvedValue({ rows: [] });
+    await buildProductSitemapXml('https://shop.test');
+    const sitemapSql = String(query.mock.calls[1][0]).replace(/\s+/g, ' ');
+    for (const part of [
+      'JOIN categories cf ON cf.id = c.id OR cf.parent_id = c.id',
+      'JOIN product_categories pc ON pc.category_id = cf.id',
+      'p.active = TRUE',
+      "p.name NOT ILIKE 'checkup%'",
+      "p.slug NOT ILIKE 'checkup%'",
+    ]) {
+      expect(sitemapSql).toContain(part);
+      expect(CATEGORY_LISTED_SQL.replace(/\s+/g, ' ')).toContain(part.replace('JOIN categories cf ON cf.id = c.id OR cf.parent_id = c.id', 'cf.id = c.id OR cf.parent_id = c.id'));
+    }
+  });
+
+  it('admin list (includeInactive) has no listed field', async () => {
+    query.mockResolvedValueOnce({ rows: [row('anime')] });
+    const [cat] = await listCategories(true);
+    expect(cat).not.toHaveProperty('listed');
   });
 });
 

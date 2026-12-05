@@ -12,7 +12,7 @@ import { ConfirmProvider } from './hooks/useConfirm'
 import { CartProvider } from './contexts/CartContext'
 import { ThemeProvider, useTheme } from './contexts/ThemeContext'
 import { ThemeCornerLayout } from './components/ThemeCornerLayout'
-import { getAppMode, getLoginRedirectPath } from './lib/subdomain'
+import { CANONICAL_ORIGINS, getAppMode, getLoginRedirectPath } from './lib/subdomain'
 import { EventAnnouncementBanner } from './components/store/EventAnnouncementBanner'
 import { ShopPromoBanner } from './components/store/ShopPromoBanner'
 import { ScrollToTop } from './components/store/ScrollToTop'
@@ -255,7 +255,9 @@ function NoIndex({ title, path }: { title: string; path: string }) {
 
 /**
  * Terms and privacy cover the club and the shop, so both hosts serve them.
- * Indexed on club.* only; on shop.* they are noindex (same text twice).
+ * club.* is the canonical copy; shop.* points its canonical there instead of
+ * noindex (every shop page links to them, and noindex sent them to the
+ * «Excluída pela tag noindex» report).
  */
 function LegalTerms() {
   return (
@@ -264,7 +266,7 @@ function LegalTerms() {
         title="Termos de Uso | Clube GeekPop & Toys"
         description="Termos de uso do Clube e da loja online GeekPop & Toys: assinatura, pagamento, cancelamento, compras online, direito de arrependimento e atendimento."
         path="/termos"
-        noIndex={APP_MODE === 'shop'}
+        canonicalOrigin={CANONICAL_ORIGINS.club}
       />
       <TermsOfUse />
     </>
@@ -278,7 +280,7 @@ function LegalPrivacy() {
         title="Política de Privacidade | Clube GeekPop & Toys"
         description="Como o Clube e a loja GeekPop & Toys tratam seus dados pessoais: o que coletamos, por quanto tempo, com quem compartilhamos e seus direitos pela LGPD."
         path="/privacidade"
-        noIndex={APP_MODE === 'shop'}
+        canonicalOrigin={CANONICAL_ORIGINS.club}
       />
       <PrivacyPolicy />
     </>

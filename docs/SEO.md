@@ -297,12 +297,59 @@ e continua a rastrear. Categoria inexistente idem (200, «Todos os produtos», n
   (0 respostas 3xx a 66.249.\*). A home (Vercel) só tem `geeketoys.com.br` → `www` 307
   (legado, intocável) e `http→https`.
 
+## Search Console: validação reprovada a 03/12/2026 (corrigido 05/12/2026)
+
+Relatórios «Rastreada, mas não indexada», «Excluída pela tag noindex» e «Não
+encontrado (404)». Sem export do GSC: a fonte foram 30 dias de log do nginx
+filtrados por IP do Google (`66.249.*`) e a renderização das 313 URLs dos
+sitemaps + 20 páginas fora deles com o UA do Googlebot (Playwright, DOM final).
+Os sitemaps estavam certos (313/313 em 200, 0 noindex, canonical = URL).
+
+- **Falha da API virava noindex.** `getProductBySlug`, `listCategories` e
+  `listProducts` devolviam `null`/`[]` para qualquer erro (rede, 429, 5xx), e o
+  produto ia para «Produto não encontrado» + `noindex`; a categoria, para «vazia»
+  - `noindex`. O renderizador do Google também apanha falhas assim, por isso um
+    produto vivo podia sair do índice. Agora só o 404 da API é «não existe»: o
+    produto mostra «Não foi possível carregar o produto» com «Tentar de novo», sem
+    noindex, e a categoria só fica noindex com as duas respostas certas
+    (`{ strict: true }` em `ShopHome`). Teste por família: categorias {ok, falha} ×
+    produtos {ok, vazio, falha} × {existe, não existe} (`ShopHome.test.tsx`).
+- **Link para categoria vazia.** `/categoria/anime` (ativa, 0 produtos) aparecia
+  na navegação de 23 páginas e renderizava noindex. `GET /products/categories`
+  traz `listed` (`CATEGORY_LISTED_SQL`, o mesmo critério do sitemap: 14/14
+  categorias iguais em produção, read-only); `CategoryNav` e a home não ligam a
+  categoria com `listed: false`. O admin continua a vê-la.
+- **Termos e privacidade da loja**: eram noindex e o rodapé e a barra de cookies
+  de toda página da loja ligam para eles (315 páginas). Agora o `SeoHead` deles
+  aponta o canonical para `club.geekpoptoys.com.br` (`canonicalOrigin`) e fica
+  indexável: o Google trata a cópia da loja como alternativa, não como noindex.
+- **404 que ficam**: os 12 produtos em 404 no log do Googlebot estão
+  desativados (`active = false`) pela equipe; o 404 é a resposta certa. Sem 301
+  por nome parecido (o bloco `shop` serve também o legado). A validação desse
+  relatório volta a «falhar» enquanto o Google os pedir; saem sozinhos.
+- **Noindex que fica** (de propósito): `/entrar`, `/cadastro`, `/login`,
+  `/membro`, `/acesso-negado`, `/carrinho`, busca, `adm.*`.
+- **Rastreada, não indexada** (não corrigível em código sem SSR): o HTML inicial
+  de shop/club é o mesmo shell para as 302 URLs da loja (mesmo title, sem
+  canonical, `#root` vazio); 173 dos 287 produtos ativos não têm descrição e 83
+  têm menos de 80 caracteres; 5 nomes repetidos (Squishy ×3 e 4 pares); as 15
+  categorias sem descrição. Conteúdo é com a equipe (painel). Proposta, não
+  feita por mexer no deploy: para `/produto/:slug` e `/categoria/:slug`, o
+  nginx passa a pedir à API o `shop.html` já com title, description, canonical,
+  og e JSON-LD da página no `<head>` e um resumo (nome, preço, foto, descrição)
+  no `#root`, com recuo para o shell estático se a API falhar (como o portão
+  `__seo_exists`). Exige o `dist/` visível pela API (volume no compose), o bloco
+  `shop` do nginx e cuidado com o SW (navegação `NetworkFirst` já pede ao
+  servidor).
+
 ## Regras
 
 - **Rota pública nova da loja**: decida o preview dela no nginx (bloco `shop`) e
   o `SeoHead` dela na SPA. Sem o primeiro, o link sai com o cartão genérico.
 - **Nome de robô, não de app**, no `map`: `Telegram` e `Pinterest` sozinhos
   pegavam o navegador embutido dos apps. Use `TelegramBot`, `Pinterestbot`.
+- **Noindex só com resposta certa da API**: nunca derivar noindex de um fetch
+  que falhou (rede/429/5xx); só do 404 ou de uma lista vazia bem-sucedida.
 - **Busca** (`/?search=`) é `noindex`; página 2+ do catálogo tem canonical
   próprio (`?page=N`); atacado aponta o canonical para o produto de varejo.
 - **Canonical do clube é `club.geekpoptoys.com.br`** (21/11/2026) e toda rota

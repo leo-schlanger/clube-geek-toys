@@ -9,6 +9,11 @@ export interface SeoHeadProps {
   image?: string
   type?: 'website' | 'product'
   noIndex?: boolean
+  /**
+   * Canonical origin when the page belongs to another host (the shop's copy of
+   * the legal pages points at club.*). Defaults to this host's canonical.
+   */
+  canonicalOrigin?: string
   /** schema.org blocks for this page (Product, Event, BreadcrumbList…). */
   jsonLd?: Record<string, unknown>[]
 }
@@ -30,6 +35,7 @@ export function SeoHead({
   image,
   type = 'website',
   noIndex = false,
+  canonicalOrigin,
   jsonLd,
 }: SeoHeadProps) {
   // Serialised so a new array with the same content does not rewrite the head.
@@ -60,7 +66,7 @@ export function SeoHead({
     // OG requires an absolute URL: product photos sometimes arrive relative,
     // and a bare "/uploads/x.jpg" vanishes from the preview.
     const ogImage = absolute(image, origin) ?? `${origin}/og-image.png`
-    const url = `${origin}${path.startsWith('/') ? path : `/${path}`}`
+    const url = `${canonicalOrigin ?? origin}${path.startsWith('/') ? path : `/${path}`}`
     const fullTitle = title.includes('GeekPop') ? title : `${title} | ${siteName}`
 
     document.title = fullTitle
@@ -82,7 +88,7 @@ export function SeoHead({
     setMeta('name', 'twitter:title', fullTitle)
     setMeta('name', 'twitter:description', description)
     setMeta('name', 'twitter:image', ogImage)
-  }, [title, description, path, image, type, noIndex])
+  }, [title, description, path, image, type, noIndex, canonicalOrigin])
 
   return null
 }

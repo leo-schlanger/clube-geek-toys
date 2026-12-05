@@ -30,6 +30,7 @@ vi.mock('./lib/subdomain', async (importOriginal) => {
     getAppMode: () => 'member',
     getLoginRedirectPath: actual.getLoginRedirectPath,
     getCanonicalOrigin: () => actual.CANONICAL_ORIGINS.club,
+    CANONICAL_ORIGINS: actual.CANONICAL_ORIGINS,
   }
 })
 

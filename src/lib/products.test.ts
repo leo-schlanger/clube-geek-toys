@@ -99,6 +99,21 @@ describe('products API client', () => {
     expect(await getProductBySlug('x')).toBeNull()
   })
 
+  // Only a 404 means «not found»; every other failure throws (no noindex).
+  it.each([0, 429, 500, 502, 503])('getProductBySlug throws on status %i', async (status) => {
+    mockedApi.get.mockResolvedValue({ error: 'x', status })
+    await expect(getProductBySlug('x')).rejects.toThrow()
+  })
+
+  it.each([0, 429, 500, 503])('strict listCategories/listProducts throw on status %i', async (status) => {
+    mockedApi.get.mockResolvedValue({ error: 'x', status })
+    await expect(listCategories({ strict: true })).rejects.toThrow()
+    await expect(listProducts({}, { strict: true })).rejects.toThrow()
+    // Non-strict callers (admin) keep the old empty fallback.
+    expect(await listCategories()).toEqual([])
+    expect((await listProducts()).products).toEqual([])
+  })
+
   it('listCategories', async () => {
     mockedApi.get.mockResolvedValue({ data: [{ id: '1', name: 'Música' }], status: 200 })
     const cats = await listCategories()

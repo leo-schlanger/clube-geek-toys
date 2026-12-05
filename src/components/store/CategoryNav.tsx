@@ -25,13 +25,15 @@ interface CategoryNavProps {
  * trees for exactly this reason.
  */
 export function CategoryNav({
-  categories,
+  categories: allCategories,
   activeSlug,
   loading = false,
   basePath = '',
   queryParam = false,
 }: CategoryNavProps) {
   const [searchParams] = useSearchParams()
+  // An empty category page is noindex: do not link to it.
+  const categories = allCategories.filter((c) => c.listed !== false)
   const sort = searchParams.get('sort')
   const sortQuery = isProductSort(sort) ? `sort=${encodeURIComponent(sort)}` : ''
 

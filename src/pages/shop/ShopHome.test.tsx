@@ -143,7 +143,8 @@ describe('ShopHome', () => {
     renderHome('/categoria/musica')
     await waitFor(() => {
       expect(mockedList).toHaveBeenCalledWith(
-        expect.objectContaining({ category: 'musica', limit: 24, page: 1 })
+        expect.objectContaining({ category: 'musica', limit: 24, page: 1 }),
+        { strict: true }
       )
     })
     await waitFor(() => {
@@ -221,6 +222,35 @@ describe('ShopHome', () => {
       renderHome('/categoria/nao-existe')
       await waitFor(() => expect(seo.last?.noIndex).toBe(true))
     })
+
+    // Every combination of the two fetches a category page depends on: only a
+    // successful answer may make it noindex. A failed fetch (network, 429, 5xx
+    // — Google's renderer meets these too) used to read as «empty».
+    const cases = [
+      { cats: 'ok', list: 'ok', slug: 'musica', noIndex: false },
+      { cats: 'ok', list: 'empty', slug: 'musica', noIndex: true },
+      { cats: 'ok', list: 'fail', slug: 'musica', noIndex: false },
+      { cats: 'ok', list: 'ok', slug: 'nao-existe', noIndex: true },
+      { cats: 'fail', list: 'ok', slug: 'musica', noIndex: false },
+      { cats: 'fail', list: 'empty', slug: 'musica', noIndex: false },
+      { cats: 'fail', list: 'fail', slug: 'musica', noIndex: false },
+      { cats: 'fail', list: 'ok', slug: 'nao-existe', noIndex: false },
+    ] as const
+    it.each(cases)('categories $cats × products $list on /categoria/$slug → noIndex $noIndex', async (c) => {
+      if (c.cats === 'fail') mockedCats.mockRejectedValue(new Error('network'))
+      if (c.list === 'fail') mockedList.mockRejectedValue(new Error('429'))
+      if (c.list === 'empty') mockedList.mockResolvedValue({ products: [], total: 0, page: 1, limit: 24 })
+      renderHome(`/categoria/${c.slug}`)
+      await waitFor(() => {
+        expect(mockedCats).toHaveBeenCalledWith({ strict: true })
+        expect(mockedList.mock.calls.at(-1)?.[1]).toEqual({ strict: true })
+      })
+      // Let both fetches settle before reading the final head.
+      await new Promise((r) => setTimeout(r, 0))
+      await waitFor(() => expect(seo.last?.noIndex).toBe(c.noIndex))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(seo.last?.noIndex).toBe(c.noIndex)
+    })
   })
 
   it('shows search heading from query string', async () => {
@@ -228,14 +258,17 @@ describe('ShopHome', () => {
     await waitFor(() => {
       expect(screen.getByText(/Resultados para "bts"/i)).toBeInTheDocument()
     })
-    expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ search: 'bts' }))
+    expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ search: 'bts' }), {
+      strict: true,
+    })
   })
 
   it('passes alphabetical sort from the query string', async () => {
     renderHome('/?sort=name')
     await waitFor(() => {
       expect(mockedList).toHaveBeenCalledWith(
-        expect.objectContaining({ sort: 'name', limit: 24, page: 1 })
+        expect.objectContaining({ sort: 'name', limit: 24, page: 1 }),
+        { strict: true }
       )
     })
     expect(screen.getByLabelText('Ordenar produtos')).toHaveValue('name')
@@ -245,7 +278,8 @@ describe('ShopHome', () => {
     renderHome('/?sort=price_asc&page=2')
     await waitFor(() => {
       expect(mockedList).toHaveBeenCalledWith(
-        expect.objectContaining({ sort: 'price_asc', page: 2, limit: 24 })
+        expect.objectContaining({ sort: 'price_asc', page: 2, limit: 24 }),
+        { strict: true }
       )
     })
   })

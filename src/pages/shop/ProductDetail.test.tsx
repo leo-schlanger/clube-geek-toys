@@ -244,12 +244,22 @@ describe('ProductDetail', () => {
     expect(screen.getByText(/sem preço definido/i)).toBeInTheDocument()
   })
 
-  it('handles load error as not found', async () => {
-    mockedGet.mockRejectedValue(new Error('network'))
+  // A failed fetch (network, 429, 5xx) is not a removed product: Google's
+  // renderer meets these too, and noindex there drops a live product.
+  it('tells a load error from not found: no noindex, and a retry', async () => {
+    seoCalls.length = 0
+    mockedGet.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(product)
     renderPdp()
     await waitFor(() => {
-      expect(screen.getByText(/Produto não encontrado/i)).toBeInTheDocument()
+      expect(screen.getByText(/Não foi possível carregar o produto/i)).toBeInTheDocument()
     })
+    expect(screen.queryByText(/Produto não encontrado/i)).not.toBeInTheDocument()
+    expect(seoCalls.some((c) => c.noIndex)).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: /Tentar de novo/i }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Bolsa jeans' })).toBeInTheDocument()
+    })
+    expect(seoCalls.some((c) => c.noIndex)).toBe(false)
   })
 
   it('swaps main gallery image when selecting a variant with its own photo', async () => {

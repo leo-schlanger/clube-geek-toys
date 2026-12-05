@@ -161,6 +161,7 @@ function mapCategory(row: pg.QueryResultRow): Category {
     active: row.active,
     sortOrder: row.sort_order,
     parentId: row.parent_id ?? null,
+    ...(typeof row.listed === 'boolean' ? { listed: row.listed } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1252,15 +1253,32 @@ export async function listRelatedProducts(slug: string, limit = 8): Promise<Prod
 
 // ─── Categories ──────────────────────────────────────────────────────────────
 
+/**
+ * Whether category `c` lists any product: same matching as the listing and the
+ * sitemap (any of the product's categories; a parent lists its children). The
+ * storefront hides the rest from its links: an empty page renders noindex.
+ */
+export const CATEGORY_LISTED_SQL = `EXISTS (
+  SELECT 1
+  FROM categories cf
+  JOIN product_categories pc ON pc.category_id = cf.id
+  JOIN products p ON p.id = pc.product_id
+   AND p.active = TRUE
+   AND p.name NOT ILIKE 'checkup%'
+   AND p.slug NOT ILIKE 'checkup%'
+  WHERE cf.id = c.id OR cf.parent_id = c.id
+)`;
+
 export async function listCategories(includeInactive = false): Promise<Category[]> {
   const result = await query(
     includeInactive
       ? `SELECT * FROM categories ORDER BY sort_order ASC, name ASC`
-      : `SELECT * FROM categories
-         WHERE active = TRUE
-           AND name NOT ILIKE 'checkup%'
-           AND slug NOT ILIKE 'checkup%'
-         ORDER BY sort_order ASC, name ASC`
+      : `SELECT c.*, ${CATEGORY_LISTED_SQL} AS listed
+         FROM categories c
+         WHERE c.active = TRUE
+           AND c.name NOT ILIKE 'checkup%'
+           AND c.slug NOT ILIKE 'checkup%'
+         ORDER BY c.sort_order ASC, c.name ASC`
   );
   return result.rows.map(mapCategory);
 }

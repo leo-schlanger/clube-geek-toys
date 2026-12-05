@@ -76,6 +76,9 @@ export default function ProductDetail() {
   const [alsoBought, setAlsoBought] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  // API unreachable or erroring: not the same as a removed product (no noindex).
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   /** Gallery position, valid only for the gallery it was picked in (see `galleryKey`). */
   const [selection, setSelection] = useState({ gallery: '', index: 0 })
   const [quantity, setQuantity] = useState(1)
@@ -100,6 +103,7 @@ export default function ProductDetail() {
     async function loadProduct(productSlug: string) {
       setLoading(true)
       setNotFound(false)
+      setLoadFailed(false)
       setSelection({ gallery: '', index: 0 })
       setQuantity(1)
       setVariantSel({})
@@ -144,7 +148,10 @@ export default function ProductDetail() {
             })
         }
       } catch {
-        if (active) setNotFound(true)
+        if (active) {
+          setProduct(null)
+          setLoadFailed(true)
+        }
       } finally {
         if (active) setLoading(false)
       }
@@ -155,7 +162,7 @@ export default function ProductDetail() {
     return () => {
       active = false
     }
-  }, [slug, isWholesale])
+  }, [slug, isWholesale, reloadKey])
 
   const matched = product ? matchVariant(product, variantSel) : null
   const displayPrice = matched?.price ?? product?.price ?? 0
@@ -287,6 +294,17 @@ export default function ProductDetail() {
 
         {loading ? (
           <ProductDetailSkeleton />
+        ) : loadFailed ? (
+          <div className="flex flex-col items-center gap-4 py-20 text-center">
+            <NonoMascot size={112} />
+            <div>
+              <h1 className="text-xl font-semibold">Não foi possível carregar o produto</h1>
+              <p className="text-muted-foreground">Verifique sua conexão e tente de novo.</p>
+            </div>
+            <Button type="button" onClick={() => setReloadKey((k) => k + 1)}>
+              Tentar de novo
+            </Button>
+          </div>
         ) : notFound || !product ? (
           <div className="flex flex-col items-center gap-4 py-20 text-center">
             <NonoMascot size={112} />

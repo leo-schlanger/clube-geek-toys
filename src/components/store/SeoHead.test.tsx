@@ -66,6 +66,13 @@ describe('SeoHead — title and canonical', () => {
     render(<SeoHead title="X" path="carrinho" />)
     expect(canonical()).toBe('https://shop.geekpoptoys.com.br/carrinho')
   })
+
+  it('points the shop copy of a legal page at club.*, indexable', () => {
+    render(<SeoHead title="Termos" path="/termos" canonicalOrigin="https://club.geekpoptoys.com.br" />)
+    expect(canonical()).toBe('https://club.geekpoptoys.com.br/termos')
+    expect(meta('property', 'og:url')).toBe('https://club.geekpoptoys.com.br/termos')
+    expect(meta('name', 'robots')).not.toMatch(/noindex/)
+  })
 })
 
 describe('SeoHead — imagem', () => {

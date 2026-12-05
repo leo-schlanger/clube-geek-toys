@@ -174,6 +174,8 @@ export interface Category {
   sortOrder: number;
   /** Parent category, or null for a top-level one. The tree is one level deep. */
   parentId?: string | null;
+  /** Public list only: false when the category page would list nothing. */
+  listed?: boolean;
   createdAt: string;
   updatedAt: string;
 }

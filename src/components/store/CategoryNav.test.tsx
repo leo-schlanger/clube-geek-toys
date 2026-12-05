@@ -56,6 +56,22 @@ describe('CategoryNav', () => {
     expect(link?.getAttribute('href')).toContain('category=musica')
   })
 
+  it('does not link to a category that lists nothing (its page is noindex)', () => {
+    const withEmpty = [
+      ...cats,
+      { ...cats[0], id: 'empty', name: 'Anime', slug: 'anime', listed: false },
+      { ...cats[0], id: 'full', name: 'Pokémon', slug: 'pokemon', listed: true },
+    ]
+    render(
+      <MemoryRouter>
+        <CategoryNav categories={withEmpty} />
+      </MemoryRouter>
+    )
+    expect(screen.queryByText('Anime')).not.toBeInTheDocument()
+    expect(screen.getByText('Pokémon')).toBeInTheDocument()
+    expect(screen.getByText('Música')).toBeInTheDocument()
+  })
+
   it('keeps the current catalog sort in category links', () => {
     render(
       <MemoryRouter initialEntries={['/?sort=name']}>

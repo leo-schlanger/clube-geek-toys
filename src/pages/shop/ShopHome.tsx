@@ -47,6 +47,9 @@ export default function ShopHome() {
   const [bootCategories] = useState(() => peekBootData<Category[]>('/products/categories'))
   const [categories, setCategories] = useState<Category[]>(bootCategories ?? [])
   const [categoriesLoading, setCategoriesLoading] = useState(!bootCategories)
+  // A failed fetch is not an empty category: it must not turn the page noindex.
+  const [categoriesFailed, setCategoriesFailed] = useState(false)
+  const [productsFailed, setProductsFailed] = useState(false)
 
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
@@ -61,12 +64,13 @@ export default function ShopHome() {
   // Categories, loaded once.
   useEffect(() => {
     let active = true
-    listCategories()
+    listCategories({ strict: true })
       .then((cats) => {
         if (active) setCategories(cats)
       })
       .catch(() => {
-        if (active) setCategories([])
+        // Keep the boot copy, if any: it is the same list from a moment ago.
+        if (active && !bootCategories) setCategoriesFailed(true)
       })
       .finally(() => {
         if (active) setCategoriesLoading(false)
@@ -74,7 +78,7 @@ export default function ShopHome() {
     return () => {
       active = false
     }
-  }, [])
+  }, [bootCategories])
 
   // Featured only on the unfiltered home.
   useEffect(() => {
@@ -105,6 +109,7 @@ export default function ShopHome() {
 
     async function loadProducts() {
       setLoading(true)
+      setProductsFailed(false)
       try {
         const res = await listProducts({
           category: categorySlug || undefined,
@@ -112,7 +117,7 @@ export default function ShopHome() {
           sort,
           page,
           limit: SHOP_CATALOG_PAGE_SIZE,
-        })
+        }, { strict: true })
         if (active) {
           setProducts(res.products)
           setTotal(res.total)
@@ -128,6 +133,7 @@ export default function ShopHome() {
         if (active) {
           setProducts([])
           setTotal(0)
+          setProductsFailed(true)
         }
       } finally {
         if (active) setLoading(false)
@@ -168,7 +174,11 @@ export default function ShopHome() {
   const intro = activeCategory && !search ? categoryIntro(activeCategory) : ''
   // An empty or unknown category is a thin page: keep it out of the index.
   const emptyCategory =
-    !!categorySlug && !search && !categoriesLoading && (!activeCategory || (!loading && total === 0))
+    !!categorySlug &&
+    !search &&
+    !categoriesLoading &&
+    !categoriesFailed &&
+    (!activeCategory || (!loading && !productsFailed && total === 0))
 
   return (
     <div className="min-h-screen bg-background">
@@ -287,9 +297,11 @@ export default function ShopHome() {
             loading={loading}
             isMember={isMember}
             emptyMessage={
-              search
-                ? `Nenhum produto encontrado para "${search}".`
-                : 'Nenhum produto disponível nesta categoria.'
+              productsFailed
+                ? 'Não foi possível carregar os produtos. Recarregue a página.'
+                : search
+                  ? `Nenhum produto encontrado para "${search}".`
+                  : 'Nenhum produto disponível nesta categoria.'
             }
           />
           {!loading && (
