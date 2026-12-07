@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { Product, Category } from '../../types'
 
 vi.mock('../../lib/logger', () => ({
@@ -29,6 +30,7 @@ import { ProductModal } from './ProductModal'
 import { updateProduct, replaceProductVariants } from '../../lib/products'
 import { toast } from 'sonner'
 import { ApiError } from '../../lib/api-client'
+import { mockPhoneScreen } from '../../test/mobile'
 
 const mockedUpdate = vi.mocked(updateProduct)
 const mockedReplace = vi.mocked(replaceProductVariants)
@@ -623,13 +625,111 @@ describe('ProductModal — estoque com variação', () => {
     )
   }
 
-  it('mostra a soma das variações e não deixa editar o estoque do produto', () => {
+  it('com variação, a ficha mostra a soma como texto (sem campo) e leva à aba Variações', () => {
     renderEdit()
 
-    const stock = screen.getByRole('spinbutton', { name: 'Estoque' })
-    expect(stock).toHaveValue(6)
-    expect(stock).toHaveAttribute('readonly')
-    expect(screen.getByRole('button', { name: 'Alterar na aba Variações' })).toBeInTheDocument()
+    // No input at all: a read-only number box looked editable on the phone.
+    expect(screen.queryByRole('spinbutton', { name: 'Estoque' })).toBeNull()
+    expect(document.querySelector('#product-stock')).toBeNull()
+    expect(screen.getByTestId('product-stock-total')).toHaveTextContent('6 unidades, soma das 2 variações')
+    expect(screen.getByText(/o estoque se edita em cada uma, na aba Variações/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar estoque nas variações' }))
+    expect(screen.getByRole('tab', { name: /Variações/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('no celular, o estoque da variação esvazia com backspace e grava o número digitado', async () => {
+    mockPhoneScreen()
+    const user = userEvent.setup()
+    renderEdit()
+
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    const rosa = screen.getByRole('spinbutton', { name: 'Estoque Rosa' })
+    await user.click(rosa)
+    await user.keyboard('{End}{Backspace}{Backspace}')
+    // Used to snap back to "0" (Number("") === 0), then "020".
+    expect(rosa).toHaveDisplayValue('')
+    await user.keyboard('20')
+    expect(rosa).toHaveDisplayValue('20')
+    expect(screen.getByTestId('product-stock-total')).toHaveTextContent('22 unidades')
+
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    const rows = mockedReplace.mock.calls[0][2] as { name: string; stock: number }[]
+    expect(rows.find((r) => r.name === 'Rosa')?.stock).toBe(20)
+    expect(rows.find((r) => r.name === 'Preto')?.stock).toBe(2)
+    vi.restoreAllMocks()
+  })
+
+  it('o preço da variação também esvazia ao apagar', async () => {
+    const user = userEvent.setup()
+    renderEdit()
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    const preco = screen.getByRole('spinbutton', { name: 'Preço Rosa' })
+    await user.clear(preco)
+    expect(preco).toHaveDisplayValue('')
+    await user.type(preco, '75.5')
+    expect(preco).toHaveDisplayValue('75.5')
+  })
+
+  it('estoque de variação vazio não salva como 0: avisa e não grava', async () => {
+    const user = userEvent.setup()
+    renderEdit()
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    await user.clear(screen.getByRole('spinbutton', { name: 'Estoque Rosa' }))
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Estoque inválido na variação "Rosa"'))
+    )
+    expect(mockedReplace).not.toHaveBeenCalled()
+    expect(mockedUpdate).not.toHaveBeenCalled()
+  })
+
+  // Production 07/12/2026: every new SKU copied the product's stock, which with
+  // variations is the saved sum (bonés: 15 x 15 = 225, then 105 x 225).
+  it.each([
+    ['Gerar combinações', true],
+    ['Salvar (sem gerar)', false],
+  ])('variação nova nasce com estoque 0, nunca com o do produto (%s)', async (_label, generate) => {
+    const user = userEvent.setup()
+    // Stale parent stock on purpose: 10 while the SKUs sum 6.
+    renderEdit({ ...product, stock: 10 })
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    // The field holds the current options text ("Rosa, Preto"): append.
+    await user.type(screen.getByPlaceholderText(/Ou cole várias/i), ', Azul, Verde')
+    if (generate) {
+      await user.click(screen.getAllByRole('button', { name: /Gerar combinações/ })[0])
+      expect(screen.getByRole('spinbutton', { name: 'Estoque Azul' })).toHaveDisplayValue('0')
+      expect(screen.getByTestId('product-stock-total')).toHaveTextContent('6 unidades')
+    }
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    const rows = mockedReplace.mock.calls[0][2] as { name: string; stock: number }[]
+    expect(rows.map((r) => [r.name, r.stock])).toEqual([
+      ['Rosa', 4],
+      ['Preto', 2],
+      ['Azul', 0],
+      ['Verde', 0],
+    ])
+  })
+
+  it('no cadastro, o estoque digitado na ficha não é copiado para cada variação', async () => {
+    const user = userEvent.setup()
+    render(
+      <ProductModal mode="create" categories={categories} onClose={vi.fn()} onSuccess={vi.fn()} />
+    )
+    await user.type(screen.getByLabelText('Estoque'), '15')
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    await user.click(screen.getByLabelText(/Ativar variações/i))
+    await user.type(screen.getByPlaceholderText('Cor'), 'Cor')
+    await user.type(screen.getByPlaceholderText(/Ou cole várias/i), 'A, B, C')
+    await user.click(screen.getAllByRole('button', { name: /Gerar combinações/ })[0])
+
+    for (const n of ['A', 'B', 'C']) {
+      expect(screen.getByRole('spinbutton', { name: `Estoque ${n}` })).toHaveDisplayValue('0')
+    }
+    expect(screen.getByTestId('product-stock-total')).toHaveTextContent('0 unidades')
   })
 
   it('grava o estoque de cada variação e não manda o do produto', async () => {
@@ -639,7 +739,7 @@ describe('ProductModal — estoque com variação', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Estoque Rosa' }), {
       target: { value: '9' },
     })
-    expect(screen.getByRole('spinbutton', { name: 'Estoque' })).toHaveValue(11)
+    expect(screen.getByTestId('product-stock-total')).toHaveTextContent('11 unidades')
 
     fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
 

@@ -84,6 +84,10 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
+function isBlank(v: number | string | null | undefined): boolean {
+  return v == null || String(v).trim() === "";
+}
+
 interface ProductModalProps {
   mode: "create" | "edit";
   product?: Product | null;
@@ -115,6 +119,15 @@ interface FormState {
   wholesaleEnabled: boolean;
   wholesaleMinQty: string;
 }
+
+/**
+ * Editing copy of a SKU: price and stock keep the raw text while typing, so a
+ * field can be emptied on a phone (Number("") snapped it back to 0).
+ */
+type VariantRow = Omit<VariantInput, "price" | "stock"> & {
+  price: number | string;
+  stock?: number | string;
+};
 
 interface AxisDraft {
   name: string;
@@ -174,7 +187,7 @@ export function ProductModal({
       optionsText: a.options.join(", "),
     }));
   }
-  function variantsToRows(variants?: Product["variants"]): VariantInput[] {
+  function variantsToRows(variants?: Product["variants"]): VariantRow[] {
     return (variants ?? []).map((v) => ({
       id: v.id,
       name: v.name,
@@ -195,7 +208,7 @@ export function ProductModal({
   const [axisDrafts, setAxisDrafts] = useState<AxisDraft[]>(() =>
     axesToDrafts(product?.variantAxes),
   );
-  const [variantRows, setVariantRows] = useState<VariantInput[]>(() =>
+  const [variantRows, setVariantRows] = useState<VariantRow[]>(() =>
     variantsToRows(product?.variants),
   );
   const [newOptionByAxis, setNewOptionByAxis] = useState<
@@ -301,14 +314,16 @@ export function ProductModal({
     name: string,
     options: Record<string, string>,
     sortOrder: number,
-  ): VariantInput {
+  ): VariantRow {
     return {
       name,
       options,
       sku: "",
       price: Number(form.price) || 0,
       compareAtPrice: null,
-      stock: Number(form.stock) || 0,
+      // Never seed from form.stock: with variations it is the saved sum, and
+      // copying it into every new SKU multiplied the count (15 x 15 = 225).
+      stock: 0,
       images: [],
       active: true,
       sortOrder,
@@ -322,8 +337,8 @@ export function ProductModal({
    */
   function mergeVariantMatrix(
     axes: VariantAxis[],
-    rows: VariantInput[],
-  ): { ok: true; rows: VariantInput[] } | { ok: false; error: string } {
+    rows: VariantRow[],
+  ): { ok: true; rows: VariantRow[] } | { ok: false; error: string } {
     const combos = axisCombinations(axes);
     if (combos.length > 500) {
       return {
@@ -367,7 +382,7 @@ export function ProductModal({
     // Explicit action: the matrix becomes exactly what the axes describe,
     // carrying over price/stock/photo from rows with the same name.
     const existingByName = new Map(variantRows.map((r) => [r.name, r]));
-    const rows: VariantInput[] = combos.map((options, idx) => {
+    const rows: VariantRow[] = combos.map((options, idx) => {
       const name = comboName(axes, options);
       const prev = existingByName.get(name);
       return prev
@@ -920,7 +935,7 @@ export function ProductModal({
   }
 
   function resolvePendingVariantImages(
-    row: VariantInput,
+    row: VariantRow,
     idx: number,
   ): Resolved<string[]> {
     const current = row.images ?? [];
@@ -1158,7 +1173,9 @@ export function ProductModal({
 
     const badVariant = rows.find((r) => {
       const p = Number(r.price);
-      return !Number.isFinite(p) || p < 0 || p > MAX_PRODUCT_PRICE;
+      return (
+        isBlank(r.price) || !Number.isFinite(p) || p < 0 || p > MAX_PRODUCT_PRICE
+      );
     });
     if (hasVariants && badVariant) {
       return fail(
@@ -1168,7 +1185,7 @@ export function ProductModal({
     }
     const badStock = rows.find((r) => {
       const n = Number(r.stock);
-      return !Number.isInteger(n) || n < 0;
+      return isBlank(r.stock) || !Number.isInteger(n) || n < 0;
     });
     if (hasVariants && badStock) {
       return fail(
@@ -1345,7 +1362,7 @@ export function ProductModal({
   const variantStockTotal = variantRows.reduce((sum, row) => {
     if (row.active === false) return sum;
     const n = Number(row.stock);
-    if (!Number.isInteger(n) || n < 0) return sum;
+    if (isBlank(row.stock) || !Number.isInteger(n) || n < 0) return sum;
     return sum + n;
   }, 0);
 
@@ -1549,33 +1566,60 @@ export function ProductModal({
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="product-stock">Estoque</Label>
-                    <Input
-                      id="product-stock"
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
-                      placeholder="0"
-                      readOnly={hasVariants}
-                      aria-readonly={hasVariants || undefined}
-                      value={hasVariants ? String(variantStockTotal) : form.stock}
-                      onChange={(e) => {
-                        if (!hasVariants) update("stock", e.target.value);
-                      }}
-                    />
-                    {hasVariants && (
-                      <p className="text-xs text-muted-foreground">
-                        Soma das variações. A loja usa o estoque de cada uma.{" "}
-                        <button
+                  <div className="min-w-0 space-y-2">
+                    {hasVariants ? (
+                      // Not an input: a read-only number box looked editable and
+                      // "did nothing" on the phone (07/12/2026).
+                      <div
+                        role="group"
+                        aria-labelledby="product-stock-label"
+                        className="space-y-2"
+                      >
+                        <p
+                          id="product-stock-label"
+                          className="text-sm font-medium leading-none"
+                        >
+                          Estoque total
+                        </p>
+                        <p
+                          id="product-stock-total"
+                          className="text-sm"
+                          data-testid="product-stock-total"
+                        >
+                          <span className="font-semibold tabular-nums">
+                            {variantStockTotal}
+                          </span>{" "}
+                          {variantStockTotal === 1 ? "unidade" : "unidades"}, soma
+                          das {variantRows.length} variações
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Este produto tem variações: o estoque se edita em cada
+                          uma, na aba Variações. Este número é só a soma.
+                        </p>
+                        <Button
                           type="button"
-                          className="font-medium text-primary underline"
+                          variant="outline"
+                          size="sm"
+                          className="w-full sm:w-auto"
                           onClick={() => setTab("variacoes")}
                         >
-                          Alterar na aba Variações
-                        </button>
-                      </p>
+                          Editar estoque nas variações
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <Label htmlFor="product-stock">Estoque</Label>
+                        <Input
+                          id="product-stock"
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="numeric"
+                          placeholder="0"
+                          value={form.stock}
+                          onChange={(e) => update("stock", e.target.value)}
+                        />
+                      </>
                     )}
                   </div>
                   <div className="space-y-2">
@@ -2353,6 +2397,10 @@ export function ProductModal({
                             próprias (até {MAX_VARIANT_IMAGES}), preço, estoque e
                             SKU, como na Shopee
                           </p>
+                          <p className="text-xs text-muted-foreground">
+                            Variação nova começa com estoque 0: digite quantas
+                            unidades há de cada uma. O total do produto é a soma.
+                          </p>
                           <div className="hidden px-2 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-12 sm:items-center">
                             <span className="sm:col-span-5">Variação</span>
                             <span className="sm:col-span-3">Preço</span>
@@ -2426,9 +2474,10 @@ export function ProductModal({
                                       step="0.01"
                                       min="0"
                                       max={MAX_PRODUCT_PRICE}
+                                      inputMode="decimal"
                                       value={row.price}
                                       onChange={(e) => {
-                                        const price = Number(e.target.value);
+                                        const price = e.target.value;
                                         setVariantRows((rows) =>
                                           rows.map((r, i) =>
                                             i === idx ? { ...r, price } : r,
@@ -2447,9 +2496,9 @@ export function ProductModal({
                                         min="0"
                                         step="1"
                                         inputMode="numeric"
-                                        value={row.stock ?? 0}
+                                        value={row.stock ?? ""}
                                         onChange={(e) => {
-                                          const stock = Number(e.target.value);
+                                          const stock = e.target.value;
                                           setVariantRows((rows) =>
                                             rows.map((r, i) =>
                                               i === idx ? { ...r, stock } : r,

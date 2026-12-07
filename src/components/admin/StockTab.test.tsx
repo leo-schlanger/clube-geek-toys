@@ -13,12 +13,13 @@ import type { StockRow } from '../../lib/stock'
 const mocks = vi.hoisted(() => ({
   listStock: vi.fn(),
   adjustStock: vi.fn(),
+  setLowStockThreshold: vi.fn(),
 }))
 
 vi.mock('../../lib/stock', () => ({
   listStock: mocks.listStock,
   adjustStock: mocks.adjustStock,
-  setLowStockThreshold: vi.fn(),
+  setLowStockThreshold: mocks.setLowStockThreshold,
   listStockMovements: vi.fn(),
   movementLabel: (m: string) => m,
 }))
@@ -77,5 +78,30 @@ describe('StockTab', () => {
 
     await waitFor(() => expect(mocks.adjustStock).toHaveBeenCalled())
     await waitFor(() => expect(field).not.toBeDisabled())
+  })
+
+  it('apagar o estoque e sair do campo não grava 0: volta ao valor salvo', async () => {
+    mockPhoneScreen()
+    render(<StockTab />)
+
+    const field = await screen.findByLabelText('Estoque de Holder Photocard SKZOO Dwaekki')
+    fireEvent.change(field, { target: { value: '' } })
+    expect(field).toHaveDisplayValue('')
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(field).toHaveDisplayValue('3'))
+    expect(mocks.adjustStock).not.toHaveBeenCalled()
+  })
+
+  it('apagar o «Avisar em» e sair não grava 0', async () => {
+    mockPhoneScreen()
+    render(<StockTab />)
+
+    const field = await screen.findByLabelText('Limite de aviso de Holder Photocard SKZOO')
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    expect(field).toHaveDisplayValue('2')
+    expect(mocks.setLowStockThreshold).not.toHaveBeenCalled()
   })
 })

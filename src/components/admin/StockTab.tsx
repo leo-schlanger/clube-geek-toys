@@ -82,6 +82,15 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
       const key = rowKey(row)
       const raw = drafts[key]
       if (raw === undefined) return
+      // An emptied field left behind is not "zero": keep the saved count.
+      if (raw.trim() === '') {
+        setDrafts((prev) => {
+          const rest = { ...prev }
+          delete rest[key]
+          return rest
+        })
+        return
+      }
 
       const next = Number(raw)
       if (!Number.isInteger(next) || next < 0) {
@@ -127,8 +136,13 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
     [drafts]
   )
 
-  const commitThreshold = useCallback(async (row: StockRow, value: string) => {
-    const threshold = Number(value)
+  const commitThreshold = useCallback(async (row: StockRow, input: HTMLInputElement) => {
+    // Emptied and left: restore the saved value instead of writing 0.
+    if (input.value.trim() === '') {
+      input.value = String(row.lowStockThreshold)
+      return
+    }
+    const threshold = Number(input.value)
     if (!Number.isInteger(threshold) || threshold < 0 || threshold === row.lowStockThreshold) return
     try {
       const ok = await setLowStockThreshold(row.productId, threshold)
@@ -344,7 +358,7 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
                         className="h-10 text-base"
                         aria-label={`Limite de aviso de ${row.productName}`}
                         defaultValue={row.lowStockThreshold}
-                        onBlur={(e) => commitThreshold(row, e.target.value)}
+                        onBlur={(e) => commitThreshold(row, e.target)}
                       />
                     </label>
                     <Button
@@ -436,7 +450,7 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
                           className="h-8 w-20"
                           aria-label={`Limite de aviso de ${row.productName}`}
                           defaultValue={row.lowStockThreshold}
-                          onBlur={(e) => commitThreshold(row, e.target.value)}
+                          onBlur={(e) => commitThreshold(row, e.target)}
                         />
                       </td>
                       <td className="px-4 py-3">

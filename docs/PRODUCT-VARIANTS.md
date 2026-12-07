@@ -89,10 +89,10 @@ Os originais guardados não são servidos: o nginx responde 404 em `/uploads/.or
 
 ### `mergeVariantMatrix` vs "Gerar combinações"
 
-| Caminho                       | O que faz                                                                                                                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Botão **Gerar combinações**   | Refaz a matriz a partir dos eixos: combinação que não existe mais **some**. Preserva preço/estoque/foto das linhas de mesmo nome.                                      |
-| **Salvar** (merge automático) | Só **acrescenta** os SKUs que os eixos pedem e ainda não existem. Nunca apaga uma linha — ela pode ter estoque e foto. Se sobrar linha fora dos eixos, o painel avisa. |
+| Caminho                       | O que faz                                                                                                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Botão **Gerar combinações**   | Refaz a matriz a partir dos eixos: combinação que não existe mais **some**. Preserva preço/estoque/foto das linhas de mesmo nome; linha nova começa com estoque 0 (nunca o do produto).                   |
+| **Salvar** (merge automático) | Só **acrescenta** os SKUs que os eixos pedem e ainda não existem. Nunca apaga uma linha — ela pode ter estoque e foto. A linha nova começa com estoque 0. Se sobrar linha fora dos eixos, o painel avisa. |
 
 ## Editar produto no admin
 
