@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Product, Category } from '../../types'
 
@@ -712,6 +712,90 @@ describe('ProductModal — estoque com variação', () => {
       ['Azul', 0],
       ['Verde', 0],
     ])
+  })
+
+  it('no celular, preenche o mesmo estoque em todas as variações só depois de confirmar, sem gravar', async () => {
+    mockPhoneScreen()
+    const user = userEvent.setup()
+    renderEdit()
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+
+    await user.type(screen.getByRole('spinbutton', { name: 'Estoque de cada variação' }), '7')
+    await user.click(screen.getByRole('button', { name: 'Preencher' }))
+
+    const aviso = screen.getByRole('alert')
+    expect(aviso).toHaveTextContent('Vai trocar o estoque de 2 variação(ões) para 7 cada (Rosa, Preto)')
+    expect(aviso).toHaveTextContent('Total do produto depois: 14')
+    // Nothing changes before Confirmar.
+    expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+    expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('7')
+    expect(screen.getByRole('spinbutton', { name: 'Estoque Preto' })).toHaveDisplayValue('7')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(mockedReplace).not.toHaveBeenCalled()
+    expect(mockedUpdate).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    const rows = mockedReplace.mock.calls[0][2] as { name: string; stock: number }[]
+    expect(rows.map((r) => [r.name, r.stock])).toEqual([
+      ['Rosa', 7],
+      ['Preto', 7],
+    ])
+    vi.restoreAllMocks()
+  })
+
+  it('preenche só as variações da opção escolhida', async () => {
+    const user = userEvent.setup()
+    const duasCores: Product = {
+      ...product,
+      variantAxes: [
+        { name: 'Cor', options: ['Rosa', 'Preto'] },
+        { name: 'Tam', options: ['P', 'M'] },
+      ],
+      variants: ['Rosa / P', 'Rosa / M', 'Preto / P', 'Preto / M'].map((name, i) => {
+        const [cor, tam] = name.split(' / ')
+        return {
+          ...product.variants![0],
+          id: `v${i}`,
+          name,
+          options: { Cor: cor, Tam: tam },
+          stock: 1,
+          sortOrder: i,
+        }
+      }),
+    }
+    renderEdit(duasCores)
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Aplicar em' }), 'Só Cor: Rosa (2)')
+    await user.type(screen.getByRole('spinbutton', { name: 'Estoque de cada variação' }), '5')
+    await user.click(screen.getByRole('button', { name: 'Preencher' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('2 variação(ões) para 5 cada (Rosa / P, Rosa / M)')
+    expect(screen.getByRole('alert')).toHaveTextContent('Total do produto depois: 12')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    const valores = ['Rosa / P', 'Rosa / M', 'Preto / P', 'Preto / M'].map(
+      (n) => (screen.getByRole('spinbutton', { name: `Estoque ${n}` }) as HTMLInputElement).value
+    )
+    expect(valores).toEqual(['5', '5', '1', '1'])
+  })
+
+  it('cancelar não muda nada e estoque vazio não abre a confirmação', async () => {
+    const user = userEvent.setup()
+    renderEdit()
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+
+    await user.click(screen.getByRole('button', { name: 'Preencher' }))
+    expect(toast.error).toHaveBeenCalledWith('Digite o estoque (número inteiro a partir de 0).')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await user.type(screen.getByRole('spinbutton', { name: 'Estoque de cada variação' }), '9')
+    await user.click(screen.getByRole('button', { name: 'Preencher' }))
+    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
   })
 
   it('no cadastro, o estoque digitado na ficha não é copiado para cada variação', async () => {

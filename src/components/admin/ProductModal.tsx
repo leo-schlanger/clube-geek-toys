@@ -1359,6 +1359,77 @@ export function ProductModal({
     variacoes: hasVariants ? variantRows.length : 0,
   };
 
+  // Bulk fill: same stock on every SKU (or on one option, e.g. all sizes of
+  // one colour). Only fills the rows; nothing is written until Save.
+  const [bulkStock, setBulkStock] = useState("");
+  const [bulkScope, setBulkScope] = useState("");
+  const [bulkPending, setBulkPending] = useState<{
+    value: number;
+    names: string[];
+  } | null>(null);
+
+  const bulkScopes: { key: string; label: string; count: number }[] = [];
+  {
+    const seen = new Map<string, number>();
+    for (const r of variantRows) {
+      for (const [axis, opt] of Object.entries(r.options ?? {})) {
+        const key = `${axis}\u0000${opt}`;
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+      }
+    }
+    for (const [key, count] of seen) {
+      // An option every SKU shares is the same as "all".
+      if (count === variantRows.length) continue;
+      const [axis, opt] = key.split("\u0000");
+      bulkScopes.push({ key, label: `${axis}: ${opt}`, count });
+    }
+  }
+
+  function bulkTargets(): VariantRow[] {
+    if (!bulkScope) return variantRows;
+    const [axis, opt] = bulkScope.split("\u0000");
+    return variantRows.filter((r) => r.options?.[axis] === opt);
+  }
+
+  function askBulkStock() {
+    const n = Number(bulkStock);
+    if (isBlank(bulkStock) || !Number.isInteger(n) || n < 0) {
+      toast.error("Digite o estoque (número inteiro a partir de 0).");
+      return;
+    }
+    const targets = bulkTargets();
+    if (!targets.length) {
+      toast.error("Nenhuma variação nessa opção.");
+      return;
+    }
+    setBulkPending({ value: n, names: targets.map((r) => r.name) });
+  }
+
+  /** Product total once the pending fill is applied (active SKUs only). */
+  function bulkTotalAfter(p: { value: number; names: string[] }): number {
+    const names = new Set(p.names);
+    return variantRows.reduce((sum, r) => {
+      if (r.active === false) return sum;
+      if (names.has(r.name)) return sum + p.value;
+      const n = Number(r.stock);
+      return isBlank(r.stock) || !Number.isInteger(n) || n < 0 ? sum : sum + n;
+    }, 0);
+  }
+
+  function confirmBulkStock() {
+    if (!bulkPending) return;
+    const names = new Set(bulkPending.names);
+    setVariantRows((rows) =>
+      rows.map((r) =>
+        names.has(r.name) ? { ...r, stock: bulkPending.value } : r,
+      ),
+    );
+    toast.success(
+      `Estoque ${bulkPending.value} preenchido em ${names.size} variação(ões). Clique em Salvar para gravar.`,
+    );
+    setBulkPending(null);
+  }
+
   const variantStockTotal = variantRows.reduce((sum, row) => {
     if (row.active === false) return sum;
     const n = Number(row.stock);
@@ -2389,6 +2460,110 @@ export function ProductModal({
                           Gerar combinações
                         </Button>
                       </div>
+
+                      {variantRows.length > 1 && (
+                        <div
+                          className="space-y-2 rounded border p-3"
+                          role="group"
+                          aria-labelledby="bulk-stock-title"
+                        >
+                          <p
+                            id="bulk-stock-title"
+                            className="text-sm font-medium"
+                          >
+                            Mesmo estoque em várias variações
+                          </p>
+                          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-end">
+                            <label className="min-w-0 space-y-1">
+                              <span className="text-xs font-medium text-muted-foreground">
+                                Aplicar em
+                              </span>
+                              <select
+                                className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm"
+                                value={bulkScope}
+                                onChange={(e) => {
+                                  setBulkScope(e.target.value);
+                                  setBulkPending(null);
+                                }}
+                              >
+                                <option value="">
+                                  Todas as variações ({variantRows.length})
+                                </option>
+                                {bulkScopes.map((o) => (
+                                  <option key={o.key} value={o.key}>
+                                    Só {o.label} ({o.count})
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="min-w-0 space-y-1">
+                              <span className="text-xs font-medium text-muted-foreground">
+                                Estoque de cada
+                              </span>
+                              <Input
+                                className="h-10"
+                                type="number"
+                                min="0"
+                                step="1"
+                                inputMode="numeric"
+                                placeholder="0"
+                                value={bulkStock}
+                                onChange={(e) => {
+                                  setBulkStock(e.target.value);
+                                  setBulkPending(null);
+                                }}
+                                aria-label="Estoque de cada variação"
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-10"
+                              onClick={askBulkStock}
+                            >
+                              Preencher
+                            </Button>
+                          </div>
+                          {bulkPending && (
+                            <div
+                              role="alert"
+                              className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+                            >
+                              <p>
+                                Vai trocar o estoque de{" "}
+                                <strong>
+                                  {bulkPending.names.length} variação(ões)
+                                </strong>{" "}
+                                para <strong>{bulkPending.value}</strong> cada (
+                                {bulkPending.names.slice(0, 4).join(", ")}
+                                {bulkPending.names.length > 4 ? ", …" : ""}).
+                                Total do produto depois:{" "}
+                                <strong>
+                                  {bulkTotalAfter(bulkPending)}
+                                </strong>
+                                . Só grava quando você clicar em Salvar.
+                              </p>
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={confirmBulkStock}
+                                >
+                                  Confirmar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setBulkPending(null)}
+                                >
+                                  Cancelar
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {variantRows.length > 0 && (
                         <div className="max-h-96 space-y-3 overflow-y-auto rounded border p-2">
