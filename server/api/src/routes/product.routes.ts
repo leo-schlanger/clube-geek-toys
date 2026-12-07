@@ -13,6 +13,7 @@ import { env, SHOP_CANONICAL_URL } from '../config/env.js';
 import { isPlayableVideoHeader, FTYP_PROBE_BYTES } from '../utils/video.js';
 import * as productService from '../services/product.service.js';
 import { moduleLogger } from '../config/logger.js';
+import { toPublicProduct, toPublicVariant } from '../utils/public-product.js';
 
 const log = moduleLogger('product-routes');
 
@@ -149,7 +150,7 @@ productRouter.get('/', async (req, res, next) => {
       sort: productService.parseProductSort(req.query.sort),
       includeStats: req.query.stats === 'true',
     });
-    res.json(result);
+    res.json({ ...result, products: result.products.map(toPublicProduct) });
   } catch (err) {
     next(err);
   }
@@ -174,7 +175,7 @@ productRouter.get('/:slug/share', async (req, res, next) => {
 productRouter.get('/:slug/related', async (req, res, next) => {
   try {
     const products = await productService.listRelatedProducts(req.params.slug as string, 8);
-    res.json({ products });
+    res.json({ products: products.map(toPublicProduct) });
   } catch (err) {
     next(err);
   }
@@ -185,7 +186,7 @@ productRouter.get('/:slug/related', async (req, res, next) => {
 productRouter.get('/:slug/also-bought', async (req, res, next) => {
   try {
     const products = await productService.listAlsoBoughtProducts(req.params.slug as string, 8);
-    res.json({ products });
+    res.json({ products: products.map(toPublicProduct) });
   } catch (err) {
     next(err);
   }
@@ -198,7 +199,7 @@ productRouter.get('/:slug', async (req, res, next) => {
       res.status(404).json({ error: 'Produto não encontrado.' });
       return;
     }
-    res.json(product);
+    res.json(toPublicProduct(product));
   } catch (err) {
     next(err);
   }
@@ -409,7 +410,7 @@ productRouter.get('/:id/variants', async (req, res, next) => {
   try {
     // Public list of active variants by product id (or by parent slug via product fetch)
     const variants = await productService.listVariants(req.params.id as string, false);
-    res.json({ variants });
+    res.json({ variants: variants.map(toPublicVariant) });
   } catch (err) {
     next(err);
   }

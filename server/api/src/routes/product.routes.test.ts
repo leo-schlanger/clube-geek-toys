@@ -96,6 +96,34 @@ beforeEach(() => {
 afterAll(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 
 describe('public reads', () => {
+  // Cost is admin-only: every anonymous route that returns a product or SKU.
+  const withCost = {
+    id: PID,
+    slug: 'holder',
+    costPrice: 12.5,
+    variants: [{ id: 'v1', name: 'Rosa', price: 30, costPrice: 9 }],
+  };
+  it.each([
+    ['/', () => svc.listProducts.mockResolvedValue({ products: [withCost], total: 1 })],
+    ['/holder', () => svc.getProductBySlug.mockResolvedValue(withCost)],
+    ['/holder/related', () => svc.listRelatedProducts.mockResolvedValue([withCost])],
+    ['/holder/also-bought', () => svc.listAlsoBoughtProducts.mockResolvedValue([withCost])],
+    [`/${PID}/variants`, () => svc.listVariants.mockResolvedValue(withCost.variants)],
+  ])('GET %s não devolve o custo ao público', async (url, arrange) => {
+    arrange();
+    const res = await api.get(url);
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(res.body)).not.toContain('costPrice');
+    expect(JSON.stringify(res.body)).toContain(url.endsWith('/variants') ? 'Rosa' : 'holder');
+  });
+
+  it('o catálogo do admin continua com o custo', async () => {
+    svc.listProducts.mockResolvedValue({ products: [withCost], total: 1 });
+    const res = await api.get('/admin/catalog', { as: 'admin' });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(res.body)).toContain('costPrice');
+  });
+
   it('serves categories, the catalogue and a product by slug', async () => {
     svc.listCategories.mockResolvedValue([{ id: CAT }]);
     expect((await api.get('/categories')).body).toEqual([{ id: CAT }]);
