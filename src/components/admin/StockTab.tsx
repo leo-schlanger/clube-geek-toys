@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card'
 import { Button } from '../ui/button'
@@ -51,6 +51,10 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
   /** Value being typed per row; only written on blur or Enter. */
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
+  /** Rows whose last save failed: the attempted value, shown until a retry. */
+  const [failed, setFailed] = useState<Record<string, number>>({})
+  // Disabling the focused field fires another blur; one write per row at a time.
+  const inFlight = useRef(new Set<string>())
   const [history, setHistory] = useState<{ row: StockRow; movements: StockMovement[] } | null>(null)
 
   const fetchStock = useCallback(async () => {
@@ -106,7 +110,22 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
         return
       }
 
+      if (inFlight.current.has(key)) return
+      inFlight.current.add(key)
       setSaving(key)
+      const dropDraft = () =>
+        setDrafts((prev) => {
+          const rest = { ...prev }
+          delete rest[key]
+          return rest
+        })
+      // Failure: the field goes back to the saved count and the row keeps a
+      // visible error; a toast alone vanished while the DB kept the old value.
+      const markFailed = () => {
+        dropDraft()
+        setFailed((prev) => ({ ...prev, [key]: next }))
+        toast.error('Erro ao salvar o estoque')
+      }
       try {
         const updated = await adjustStock({
           productId: row.productId,
@@ -114,11 +133,12 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
           stock: next,
         })
         if (!updated) {
-          toast.error('Erro ao salvar o estoque')
+          markFailed()
           return
         }
         setRows((prev) => prev.map((r) => (rowKey(r) === key ? updated : r)))
-        setDrafts((prev) => {
+        dropDraft()
+        setFailed((prev) => {
           const rest = { ...prev }
           delete rest[key]
           return rest
@@ -126,8 +146,9 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
         toast.success(`${row.productName}: estoque ${row.stock} → ${next}`)
       } catch (error) {
         logger.error('Error adjusting stock:', error)
-        toast.error('Erro ao salvar o estoque')
+        markFailed()
       } finally {
+        inFlight.current.delete(key)
         // `finally`, not after the try: the empty-response path returns early,
         // and the field stayed disabled until the page was reloaded.
         setSaving(null)
@@ -371,6 +392,11 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
                       Histórico
                     </Button>
                   </div>
+                  {failed[key] !== undefined && (
+                    <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+                      Não salvou {failed[key]}. Continua {row.stock}. Tente de novo.
+                    </p>
+                  )}
                 </div>
               )
             })}
@@ -441,6 +467,11 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
                             }
                           }}
                         />
+                        {failed[key] !== undefined && (
+                          <p role="alert" className="text-xs font-medium text-destructive">
+                            Não salvou {failed[key]}. Continua {row.stock}. Tente de novo.
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <Input

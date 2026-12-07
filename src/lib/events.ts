@@ -215,3 +215,12 @@ export function isValidWhatsappNumber(value: string): boolean {
   const digits = value.replace(/\D/g, '')
   return digits.length >= 12 && digits.length <= 13 && digits.startsWith('55')
 }
+
+/** Same rule as the API (`COALESCE(ends_at, starts_at) < NOW()`). */
+export function eventHasPassed(
+  event: { startsAt: string; endsAt?: string | null },
+  now: Date = new Date()
+): boolean {
+  const end = new Date(event.endsAt || event.startsAt)
+  return !Number.isNaN(end.getTime()) && end < now
+}

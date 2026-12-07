@@ -835,6 +835,17 @@ describe('ProductModal — estoque com variação', () => {
     expect(rows.find((r) => r.name === 'Preto')?.stock).toBe(2)
   })
 
+  it('sem variação, estoque vazio não salva como 0: avisa e não grava', async () => {
+    const user = userEvent.setup()
+    renderEdit({ ...product, hasVariants: false, variantAxes: [], variants: [], stock: 3 })
+    await user.clear(screen.getByLabelText('Estoque'))
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Estoque inválido. Use um número inteiro a partir de 0.')
+    )
+    expect(mockedUpdate).not.toHaveBeenCalled()
+  })
+
   it('continua gravando o estoque quando o produto não tem variação', async () => {
     const semVariacao: Product = {
       ...product,

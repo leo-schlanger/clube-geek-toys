@@ -5,15 +5,24 @@
  * To remove: delete this folder and its slots in App.tsx, ShopHeader,
  * Subscribe, MemberDashboard and NonoMascot.
  */
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, type ComponentType } from 'react'
 import type { NonoPose } from '../../store/NonoMascot'
 import type { NatalBannerVariant } from './NatalBanner'
 import { natalDecorHere } from './decor'
 import { natalBannerKey } from './season'
 
-const Banner = lazy(() => import('./NatalBanner'))
-const Lights = lazy(() => import('./NatalLights'))
-const Hat = lazy(() => import('./NonoHat'))
+/**
+ * Decoration only: a chunk that fails to load (deploy swapped the hashes,
+ * flaky network) renders nothing instead of reaching the page's
+ * ErrorBoundary and taking the whole shop down.
+ */
+function decor<P>(load: () => Promise<{ default: ComponentType<P> }>) {
+  return lazy(() => load().catch(() => ({ default: (() => null) as ComponentType<P> })))
+}
+
+const Banner = decor(() => import('./NatalBanner'))
+const Lights = decor(() => import('./NatalLights'))
+const Hat = decor(() => import('./NonoHat'))
 
 function readClosed(area: 'shop' | 'club'): boolean {
   try {

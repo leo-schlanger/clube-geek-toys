@@ -1102,9 +1102,13 @@ export function ProductModal({
     // the sum, and writing it here is thrown away when the matrix is saved.
     let stock = 0;
     if (!hasVariants) {
-      stock = form.stock.trim() ? Number(form.stock) : 0;
-      if (!Number.isInteger(stock) || stock < 0) {
-        return fail("basico", "Estoque inválido");
+      // Blank is not zero: an emptied field used to save 0 silently.
+      stock = Number(form.stock);
+      if (isBlank(form.stock) || !Number.isInteger(stock) || stock < 0) {
+        return fail(
+          "basico",
+          "Estoque inválido. Use um número inteiro a partir de 0.",
+        );
       }
     }
 

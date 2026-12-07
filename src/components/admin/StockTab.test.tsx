@@ -104,4 +104,42 @@ describe('StockTab', () => {
     expect(field).toHaveDisplayValue('2')
     expect(mocks.setLowStockThreshold).not.toHaveBeenCalled()
   })
+
+  it('falha ao gravar: volta ao valor salvo e deixa o erro na linha até gravar', async () => {
+    mockPhoneScreen()
+    mocks.adjustStock.mockRejectedValueOnce(new Error('Server error: 500'))
+    render(<StockTab />)
+
+    const field = await screen.findByLabelText('Estoque de Holder Photocard SKZOO Dwaekki')
+    fireEvent.change(field, { target: { value: '7' } })
+    fireEvent.blur(field)
+
+    const erro = await screen.findByRole('alert')
+    expect(erro).toHaveTextContent('Não salvou 7. Continua 3. Tente de novo.')
+    await waitFor(() => expect(field).toHaveDisplayValue('3'))
+    await waitFor(() => expect(field).not.toBeDisabled())
+
+    mocks.adjustStock.mockResolvedValueOnce({ ...ROW, stock: 7 })
+    fireEvent.change(field, { target: { value: '7' } })
+    fireEvent.blur(field)
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(field).toHaveDisplayValue('7')
+  })
+
+  it('Enter grava uma vez só, mesmo com o blur extra do campo desativado', async () => {
+    mockPhoneScreen()
+    let resolve: (v: StockRow) => void = () => {}
+    mocks.adjustStock.mockImplementation(() => new Promise<StockRow>((r) => (resolve = r)))
+    render(<StockTab />)
+
+    const field = await screen.findByLabelText('Estoque de Holder Photocard SKZOO Dwaekki')
+    fireEvent.change(field, { target: { value: '5' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.blur(field)
+    fireEvent.blur(field)
+    resolve({ ...ROW, stock: 5 })
+
+    await waitFor(() => expect(field).toHaveDisplayValue('5'))
+    expect(mocks.adjustStock).toHaveBeenCalledTimes(1)
+  })
 })

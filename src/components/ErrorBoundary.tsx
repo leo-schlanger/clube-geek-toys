@@ -66,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="min-h-screen flex items-center justify-center bg-background p-4">
           <div className="text-center max-w-md">
             <RefreshCw className="h-10 w-10 mx-auto mb-4 animate-spin text-primary" />
-            <h1 className="text-xl font-bold mb-2">Atualizando o painel…</h1>
+            <h1 className="text-xl font-bold mb-2">Atualizando a página…</h1>
             <p className="text-muted-foreground text-sm">
               Saiu uma versão nova. Estamos recarregando — não feche a página.
             </p>
@@ -93,7 +93,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </h1>
             <p className="text-muted-foreground mb-4">
               {stale
-                ? 'Seu navegador está com uma versão antiga do painel. Toque em "Atualizar" para baixar a versão nova.'
+                ? 'Seu navegador está com uma versão antiga desta página. Toque em "Atualizar" para baixar a versão nova.'
                 : 'Ocorreu um erro inesperado. Tente recarregar a página ou voltar para o início.'}
             </p>
             {this.state.error && (

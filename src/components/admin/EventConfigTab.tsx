@@ -39,6 +39,7 @@ import {
   isValidWhatsappNumber,
   parsePriceInput,
   type EventInput,
+  eventHasPassed,
 } from '../../lib/events'
 
 /**
@@ -514,7 +515,7 @@ export function EventConfigTab() {
             )}
             {editing && editing.status === 'published' && (
               <Button variant="outline" size="sm" onClick={() => handleStatus(editing, 'archived')}>
-                Encerrar
+                {eventHasPassed(editing) ? 'Arquivar' : 'Encerrar'}
               </Button>
             )}
             <Button size="sm" onClick={handleSave} disabled={saving}>
@@ -963,9 +964,14 @@ export function EventConfigTab() {
               <CardContent className="flex flex-wrap items-start justify-between gap-4 py-5">
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={STATUS_VARIANT[event.status]}>
-                      {STATUS_LABEL[event.status]}
-                    </Badge>
+                    {event.status === 'published' && eventHasPassed(event) ? (
+                      // Data is untouched: published, but the date is gone.
+                      <Badge variant="outline">Já aconteceu</Badge>
+                    ) : (
+                      <Badge variant={STATUS_VARIANT[event.status]}>
+                        {STATUS_LABEL[event.status]}
+                      </Badge>
+                    )}
                     <span className="font-heading font-semibold">{event.title}</span>
                     {!event.ticketReservation.enabled && (
                       <Badge variant="outline" className="text-[10px]">
@@ -1003,7 +1009,7 @@ export function EventConfigTab() {
                   </Button>
                   {event.status === 'published' ? (
                     <Button variant="ghost" size="sm" onClick={() => handleStatus(event, 'archived')}>
-                      Encerrar
+                      {eventHasPassed(event) ? 'Arquivar' : 'Encerrar'}
                     </Button>
                   ) : (
                     <Button variant="ghost" size="sm" onClick={() => handleStatus(event, 'published')}>

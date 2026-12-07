@@ -38,6 +38,7 @@ vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.to
 vi.mock('../../hooks/useConfirm', () => ({ useConfirm: () => mocks.confirm }))
 
 import { EventConfigTab } from './EventConfigTab'
+import { eventHasPassed } from '../../lib/events'
 
 const EVENT: EventConfig = {
   id: 'evento-geekpop',
@@ -260,5 +261,33 @@ describe('EventConfigTab — validação dos campos', () => {
 
     await waitFor(() => expect(mocks.updateEvent).toHaveBeenCalled())
     expect(mocks.confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('EventConfigTab — evento que já passou', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('publicado com data passada aparece como «Já aconteceu» e oferece Arquivar', async () => {
+    mocks.listEvents.mockResolvedValue([EVENT])
+    render(<EventConfigTab />)
+    expect(await screen.findByText('Já aconteceu')).toBeInTheDocument()
+    expect(screen.queryByText('Publicado')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Arquivar' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Encerrar' })).toBeNull()
+  })
+
+  it('publicado com data futura continua «Publicado» com Encerrar', async () => {
+    const futuro = { ...EVENT, startsAt: '2099-01-10T14:00:00-03:00', endsAt: '2099-01-10T18:00:00-03:00' }
+    mocks.listEvents.mockResolvedValue([futuro])
+    render(<EventConfigTab />)
+    expect(await screen.findByText('Publicado')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Encerrar' })).toBeInTheDocument()
+  })
+
+  it('usa o início quando não há término, como a API', () => {
+    const now = new Date('2026-12-07T12:00:00Z')
+    expect(eventHasPassed({ startsAt: '2026-12-07T11:00:00Z', endsAt: null }, now)).toBe(true)
+    expect(eventHasPassed({ startsAt: '2026-12-07T13:00:00Z', endsAt: null }, now)).toBe(false)
+    expect(eventHasPassed({ startsAt: '2026-12-07T11:00:00Z', endsAt: '2026-12-07T13:00:00Z' }, now)).toBe(false)
   })
 })

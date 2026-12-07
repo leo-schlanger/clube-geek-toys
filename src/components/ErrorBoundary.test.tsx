@@ -192,7 +192,7 @@ describe('ErrorBoundary', () => {
         </ErrorBoundary>
       )
 
-      expect(await screen.findByText('Atualizando o painel…')).toBeInTheDocument()
+      expect(await screen.findByText('Atualizando a página…')).toBeInTheDocument()
       expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument()
     })
 
