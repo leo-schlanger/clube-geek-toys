@@ -4,30 +4,54 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
  * Core production flows: admin product create + shop purchase funnel.
  *
  * Credentials come from env (E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD) — never
- * in this file. The product is named "ZZZ E2E ..." and cleaned up via SQL.
+ * in this file. The product is named "ZZZ E2E ..." and removed through the
+ * panel (Desativar → Excluir) at the end, also when a step fails.
  *
  * The funnel stops at the payment step — it must not click "Continuar para
  * o pagamento", which would create a live Pagar.me charge.
  */
 
 const SHOP = 'https://shop.geeketoys.com.br'
-const ADMIN = 'https://admin.geeketoys.com.br'
+// Canonical host: admin.* answers 301 here, one more hop per page.
+const ADMIN = 'https://adm.geeketoys.com.br'
 
 const EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
 
 // One product name reused across serial steps.
+// The afterAll removes every row with this name, also after a failed step.
 const STAMP = process.env.E2E_STAMP ?? String(Date.now()).slice(-8)
 const PRODUCT_NAME = `ZZZ E2E ${STAMP}`
+// Set when test 4 has removed the product; the afterAll only cleans up after a failure.
+let productRemoved = false
 const PRODUCT_PRICE = '99.90'
 const PRODUCT_STOCK = '7'
 const IMAGE_URL = 'https://placehold.co/600x600.png'
 const VIDEO_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 
-test.describe.configure({ mode: 'serial' })
+// No retries: a failed serial attempt tears the worker down and runs the
+// afterAll, which removes the product the retry would need. Re-run instead.
+test.describe.configure({ mode: 'serial', retries: 0, timeout: 120_000 })
 
 // Seed cookie consent so the banner (fixed bottom, z-9998) cannot intercept
 // clicks on footer buttons (e.g. "Criar Produto").
+// nginx allows 20 req/s per IP (burst 120). A cold Playwright context asks for
+// ~180 JS chunks at once, so a run from one machine got 429s on chunks and the
+// SPA fell into «Atualizando a página…» (only this IP shows 429s on /assets in
+// the logs; real visitors do not). Chunks are paced to ~16/s and product
+// thumbnails, not under test here, are skipped.
+let nextAssetSlot = 0
+async function paceRequests(target: BrowserContext) {
+  await target.route(/\/uploads\/products\//, (route) => route.abort())
+  await target.route(/geek(e|pop)toys\.com\.br\/assets\//, async (route) => {
+    const now = Date.now()
+    const slot = Math.max(now, nextAssetSlot)
+    nextAssetSlot = slot + 60
+    if (slot > now) await new Promise((resolve) => setTimeout(resolve, slot - now))
+    await route.continue()
+  })
+}
+
 async function preConsent(target: BrowserContext | Page) {
   await target.addInitScript(() => {
     try {
@@ -39,11 +63,45 @@ async function preConsent(target: BrowserContext | Page) {
   })
 }
 
+/**
+ * Run from a home connection against production, two things break a page that
+ * is not under test: nginx's per-IP limit (20 req/s, burst 120) answering 429
+ * when another session shares the IP, and a chunk that fails to load (e.g.
+ * net::ERR_NETWORK_CHANGED, or a 429 on a JS chunk), which the app shows as
+ * «Versão desatualizada» or «Atualizando a página…».
+ * Both clear on a reload a few seconds later.
+ */
+async function settle(page: Page) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.waitForLoadState('load').catch(() => {})
+    const broken =
+      (await page.getByRole('heading', { name: /429 Too Many Requests/i }).isVisible().catch(() => false)) ||
+      (await page.getByText(/Versão desatualizada|Atualizando a página/i).first().isVisible().catch(() => false))
+    if (!broken) return
+    await page.waitForTimeout(5_000 * (attempt + 1))
+    await page.reload({ waitUntil: 'load' }).catch(() => {})
+  }
+}
+
+async function gotoSettled(page: Page, url: string, waitUntil: 'domcontentloaded' | 'networkidle') {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(url, { waitUntil })
+      break
+    } catch (error) {
+      if (attempt >= 2 || !/ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET/.test(String(error))) throw error
+      await page.waitForTimeout(3_000)
+    }
+  }
+  await settle(page)
+}
+
 test.describe('Admin and shop flows (production)', () => {
   // Always --project=desktop or the product is created twice (mobile).
   test.beforeEach(async ({ page }) => {
     test.skip(!EMAIL || !PASSWORD, 'defina E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD')
     await preConsent(page.context())
+    await paceRequests(page.context())
   })
 
   async function dismissCookies(page: Page) {
@@ -52,12 +110,28 @@ test.describe('Admin and shop flows (production)', () => {
   }
 
   async function adminLogin(page: Page) {
-    await page.goto(`${ADMIN}/login`, { waitUntil: 'domcontentloaded' })
+    await gotoSettled(page, `${ADMIN}/login`, 'domcontentloaded')
     await dismissCookies(page)
+    // Chunks are paced (paceRequests), so a cold login page can take a while.
+    await page.locator('#email').waitFor({ timeout: 45_000 })
     await page.locator('#email').fill(EMAIL)
     await page.locator('#password').fill(PASSWORD)
     await page.getByRole('button', { name: /Acessar Painel/i }).click()
     await expect(page).toHaveURL(/\/admin/, { timeout: 20_000 })
+    // A chunk lost after login leaves «Atualizando a página…» up; the panel
+    // is ready once its sidebar is.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await settle(page)
+      const ready = await page
+        .getByRole('button', { name: 'Produtos' })
+        .first()
+        .waitFor({ timeout: 20_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (ready) return
+      await page.reload({ waitUntil: 'load' }).catch(() => {})
+    }
+    throw new Error('O painel não carregou depois do login')
   }
 
   /**
@@ -66,6 +140,16 @@ test.describe('Admin and shop flows (production)', () => {
    * Inactive panels are `display:none`, so Playwright must open the tab
    * before touching a field — same as a human operator.
    */
+  /**
+   * The catalogue is paged (25, A–Z): "ZZZ E2E" sits on the last page, so the
+   * row is only reachable through the search box.
+   */
+  async function abrirProdutoNaLista(page: Page) {
+    await page.getByRole('button', { name: 'Produtos' }).first().click()
+    await expect(page.getByRole('button', { name: /Novo Produto/i })).toBeVisible({ timeout: 15_000 })
+    await page.getByPlaceholder(/Buscar por nome/i).fill(PRODUCT_NAME)
+  }
+
   async function abaDoProduto(page: Page, nome: RegExp) {
     await page.getByRole('tab', { name: nome }).click()
   }
@@ -91,12 +175,13 @@ test.describe('Admin and shop flows (production)', () => {
     await page.getByRole('button', { name: /Criar Produto/i }).click()
 
     await expect(page.getByText(/Produto criado!/i)).toBeVisible({ timeout: 15_000 })
+    await page.getByPlaceholder(/Buscar por nome/i).fill(PRODUCT_NAME)
     await expect(page.getByRole('cell', { name: PRODUCT_NAME }).first()).toBeVisible({ timeout: 15_000 })
     await page.screenshot({ path: 'e2e/screenshots/flow-1-admin-created.png', fullPage: true })
   })
 
   test('2) produto aparece na loja e vai ao carrinho', async ({ page }) => {
-    await page.goto(`${SHOP}/?search=${encodeURIComponent('ZZZ E2E')}`, { waitUntil: 'networkidle' })
+    await gotoSettled(page, `${SHOP}/?search=${encodeURIComponent('ZZZ E2E')}`, 'networkidle')
     await dismissCookies(page)
 
     const card = page.getByText(PRODUCT_NAME).first()
@@ -108,7 +193,7 @@ test.describe('Admin and shop flows (production)', () => {
     await page.getByRole('button', { name: /Adicionar ao carrinho/i }).click()
     await expect(page.getByText(/adicionado ao carrinho/i)).toBeVisible({ timeout: 10_000 })
 
-    await page.goto(`${SHOP}/carrinho`, { waitUntil: 'networkidle' })
+    await gotoSettled(page, `${SHOP}/carrinho`, 'networkidle')
     await expect(page.getByText(PRODUCT_NAME).first()).toBeVisible()
     await expect(page.getByText(/R\$\s*99,90/).first()).toBeVisible()
     await page.screenshot({ path: 'e2e/screenshots/flow-2-cart.png', fullPage: true })
@@ -121,10 +206,11 @@ test.describe('Admin and shop flows (production)', () => {
   test('3) checkout up to the payment step, without charging', async ({ browser }) => {
     const state = process.env.__CART_STORAGE ? JSON.parse(process.env.__CART_STORAGE) : undefined
     const ctx = await browser.newContext({ storageState: state })
+    await paceRequests(ctx)
     await preConsent(ctx)
     const page = await ctx.newPage()
     try {
-      await page.goto(`${SHOP}/checkout`, { waitUntil: 'networkidle' })
+      await gotoSettled(page, `${SHOP}/checkout`, 'networkidle')
       await dismissCookies(page)
       await expect(page.getByRole('heading', { name: /Finalizar compra/i })).toBeVisible()
 
@@ -136,9 +222,12 @@ test.describe('Admin and shop flows (production)', () => {
       await page.getByText('Cartão de crédito').click()
       await page.getByText('PIX', { exact: true }).click()
 
-      // Assert the CTA is enabled, but do not click — that would charge live.
+      // The CTA stays disabled until a delivery is chosen; pickup needs no CEP.
+      await page.getByRole('button', { name: /Retirar na loja/ }).click()
+
+      // Assert the CTA is enabled, but do not click — that creates a live order.
       await expect(page.getByText(/Resumo do pedido/i)).toBeVisible()
-      await expect(page.getByRole('button', { name: /Continuar para o pagamento/i })).toBeEnabled()
+      await expect(page.getByRole('button', { name: /^Continuar · R\$/ })).toBeEnabled()
       await page.screenshot({ path: 'e2e/screenshots/flow-3-checkout.png', fullPage: true })
     } finally {
       await ctx.close()
@@ -158,8 +247,7 @@ test.describe('Admin and shop flows (production)', () => {
    */
   test('3b) admin saves variants and a video without pressing generate or add', async ({ page }) => {
     await adminLogin(page)
-    await page.getByRole('button', { name: 'Produtos' }).first().click()
-    await expect(page.getByRole('button', { name: /Novo Produto/i })).toBeVisible({ timeout: 15_000 })
+    await abrirProdutoNaLista(page)
 
     const row = page.getByRole('row', { name: new RegExp(PRODUCT_NAME) })
     await expect(row.first()).toBeVisible({ timeout: 15_000 })
@@ -207,8 +295,7 @@ test.describe('Admin and shop flows (production)', () => {
 
   test('4) admin edita o produto e desativa; some da loja', async ({ page }) => {
     await adminLogin(page)
-    await page.getByRole('button', { name: 'Produtos' }).first().click()
-    await expect(page.getByRole('button', { name: /Novo Produto/i })).toBeVisible({ timeout: 15_000 })
+    await abrirProdutoNaLista(page)
 
     const row = page.getByRole('row', { name: new RegExp(PRODUCT_NAME) })
     await expect(row.first()).toBeVisible({ timeout: 15_000 })
@@ -226,7 +313,7 @@ test.describe('Admin and shop flows (production)', () => {
     await page.screenshot({ path: 'e2e/screenshots/flow-4-deactivated.png', fullPage: true })
 
     const shop = await page.context().newPage()
-    await shop.goto(`${SHOP}/?search=${encodeURIComponent('ZZZ E2E')}`, { waitUntil: 'networkidle' })
+    await gotoSettled(shop, `${SHOP}/?search=${encodeURIComponent('ZZZ E2E')}`, 'networkidle')
     await expect(shop.getByText(PRODUCT_NAME)).toHaveCount(0)
     await shop.close()
 
@@ -236,5 +323,41 @@ test.describe('Admin and shop flows (production)', () => {
     await row.first().getByRole('button', { name: /Excluir produto/i }).click()
     await expect(page.getByText(/Produto excluído/i)).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('row', { name: new RegExp(PRODUCT_NAME) })).toHaveCount(0)
+    productRemoved = true
+  })
+
+  // A step that fails half-way must not leave the test product in the shop.
+  test.afterAll(async ({ browser }) => {
+    if (!EMAIL || !PASSWORD || productRemoved) return
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
+    await preConsent(context)
+    await paceRequests(context)
+    const page = await context.newPage()
+    try {
+      await adminLogin(page)
+      await abrirProdutoNaLista(page)
+      const rows = page.getByRole('row', { name: new RegExp(PRODUCT_NAME) })
+      // A re-run with the same E2E_STAMP can leave more than one.
+      for (let left = 5; left > 0; left--) {
+        const row = rows.first()
+        const found = await row
+          .waitFor({ state: 'visible', timeout: 10_000 })
+          .then(() => true)
+          .catch(() => false)
+        if (!found) return
+        const desativar = row.getByRole('button', { name: /Desativar produto/i })
+        if (await desativar.isVisible()) {
+          page.once('dialog', (d) => d.accept())
+          await desativar.click()
+          await expect(row.getByRole('button', { name: /Excluir produto/i })).toBeVisible({ timeout: 15_000 })
+        }
+        const before = await rows.count()
+        page.once('dialog', (d) => d.accept())
+        await row.getByRole('button', { name: /Excluir produto/i }).click()
+        await expect(rows).toHaveCount(before - 1, { timeout: 15_000 })
+      }
+    } finally {
+      await context.close()
+    }
   })
 })
