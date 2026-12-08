@@ -86,7 +86,7 @@ test.describe('Admin and shop flows (production)', () => {
 
     await abaDoProduto(page, /Fotos e vídeos/)
     await page.getByPlaceholder(/Colar URL de imagem externa/i).fill(IMAGE_URL)
-    await page.getByRole('button', { name: /^Adicionar$/i }).click()
+    await page.getByRole('button', { name: 'Adicionar imagem por URL' }).click()
 
     await page.getByRole('button', { name: /Criar Produto/i }).click()
 
