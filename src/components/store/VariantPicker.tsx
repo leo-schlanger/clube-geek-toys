@@ -193,6 +193,63 @@ export function matchVariant(
   )
 }
 
+export type VariantPurchaseState =
+  | { kind: 'ok'; variant: ProductVariant }
+  /** Some axis has no option picked; the product still has stock. */
+  | { kind: 'choose'; missing: string[] }
+  /** Full combination picked, but it does not exist or has no stock left. */
+  | { kind: 'unavailable' }
+  /** No active variant has stock. */
+  | { kind: 'sold-out' }
+
+/**
+ * Whether the current selection can be bought. Only a product with no stock in
+ * any active variant is sold out; an incomplete or dead-end selection asks for
+ * another choice instead (tapping the chosen option clears it).
+ */
+export function variantPurchaseState(
+  product: Product,
+  selected: Record<string, string>
+): VariantPurchaseState {
+  const variants = (product.variants ?? []).filter((v) => v.active)
+  if (!variants.some((v) => availableStock(v) > 0)) return { kind: 'sold-out' }
+  const missing = (product.variantAxes ?? []).filter((a) => !selected[a.name]).map((a) => a.name)
+  if (missing.length) return { kind: 'choose', missing }
+  const variant = matchVariant(product, selected)
+  if (!variant || availableStock(variant) <= 0) return { kind: 'unavailable' }
+  return { kind: 'ok', variant }
+}
+
+/**
+ * Initial selection: the first in-stock variant in axis order, so the page
+ * never opens on a sold-out combination while others are available.
+ */
+export function initialVariantSelection(product: Product): Record<string, string> {
+  const axes = product.variantAxes ?? []
+  const first: Record<string, string> = {}
+  for (const axis of axes) {
+    if (axis.options[0]) first[axis.name] = axis.options[0]
+  }
+  const rank = (v: ProductVariant) =>
+    axes.map((a) => {
+      const i = a.options.indexOf(v.options[a.name] || '')
+      return i < 0 ? a.options.length : i
+    })
+  const inStock = (product.variants ?? [])
+    .filter((v) => v.active && availableStock(v) > 0)
+    .filter((v) => axes.every((a) => a.options.includes(v.options[a.name] || '')))
+    .sort((x, y) => {
+      const rx = rank(x)
+      const ry = rank(y)
+      for (let i = 0; i < rx.length; i++) if (rx[i] !== ry[i]) return rx[i] - ry[i]
+      return 0
+    })
+  if (!inStock.length) return first
+  const pick: Record<string, string> = {}
+  for (const axis of axes) pick[axis.name] = inStock[0].options[axis.name]
+  return pick
+}
+
 /**
  * Gallery shown on the product page, in order of preference:
  * 1) complete combination with its own photos → the variant's photos

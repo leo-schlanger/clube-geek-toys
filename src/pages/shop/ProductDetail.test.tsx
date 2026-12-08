@@ -46,8 +46,14 @@ vi.mock('../../components/store/useShopMember', () => ({
   useShopMember: () => ({ isMember: false }),
 }))
 
+// Mutable so the wholesale page (same component) runs the same checks.
+const channelState = vi.hoisted(() => ({ channel: 'retail' as 'retail' | 'wholesale' }))
 vi.mock('../../components/store/useShopChannel', () => ({
-  useShopChannel: () => 'retail',
+  useShopChannel: () => channelState.channel,
+}))
+
+vi.mock('../../components/store/useWholesaleSalesOpen', () => ({
+  useWholesaleSalesOpen: () => ({ salesOpen: true }),
 }))
 
 vi.mock('../../components/store/useWholesaleAccount', () => ({
@@ -190,6 +196,7 @@ describe('ProductDetail', () => {
     mockedRelated.mockResolvedValue([])
     mockedAlsoBought.mockResolvedValue([])
     promoState.promo = { enabled: false, percent: 0, bannerEnabled: false, bannerText: '' }
+    channelState.channel = 'retail'
   })
 
   // Same reason as the card: the promotion only ever showed up in the basket,
@@ -300,17 +307,61 @@ describe('ProductDetail', () => {
     })
   })
 
-  it('disables add-to-cart when variation selection is cleared', async () => {
-    mockedGet.mockResolvedValue(productWithVariants)
-    renderPdp('bolsa-colorida')
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Bolsa colorida' })).toBeInTheDocument()
+  // /produto/sleeves (07/12/2026): a second tap on the chosen colour cleared
+  // it and a 200-unit product read "Esgotado". Every option, both channels.
+  describe.each(['retail', 'wholesale'] as const)(
+    'cleared variation on the %s page asks for a choice, never "Esgotado"',
+    (channel) => {
+      it.each(['Rosa', 'Preto'])('second tap on %s', async (opt) => {
+        channelState.channel = channel
+        mockedGet.mockResolvedValue({ ...productWithVariants, wholesaleEnabled: true })
+        render(
+          <MemoryRouter initialEntries={['/p/bolsa-colorida']}>
+            <Routes>
+              <Route path="/p/:slug" element={<ProductDetail />} />
+            </Routes>
+          </MemoryRouter>
+        )
+        await screen.findByRole('heading', { name: 'Bolsa colorida' })
+        const optBtn = screen.getByTitle(opt)
+        if (optBtn.getAttribute('class')?.includes('ring-1')) fireEvent.click(optBtn)
+        else {
+          fireEvent.click(optBtn)
+          fireEvent.click(optBtn)
+        }
+        expect(screen.queryByText('Esgotado')).not.toBeInTheDocument()
+        expect(screen.getByText('Falta escolher: Cor')).toBeInTheDocument()
+        const btn = screen.getByRole('button', { name: /Escolha a variação/ })
+        expect(btn).toBeDisabled()
+        expect(mockAddItem).not.toHaveBeenCalled()
+
+        fireEvent.click(optBtn)
+        expect(screen.getByRole('button', { name: /Adicionar ao carrinho/ })).toBeEnabled()
+      })
+    }
+  )
+
+  it('opens on an in-stock variation when the first one is sold out', async () => {
+    const [rosa, preto] = productWithVariants.variants!
+    mockedGet.mockResolvedValue({
+      ...productWithVariants,
+      variants: [{ ...rosa, stock: 0 }, preto],
     })
-    // Toggling it off leaves no match, so the button is disabled
-    fireEvent.click(screen.getByRole('button', { name: /Rosa/i }))
-    const addBtn = screen.getByRole('button', { name: /Esgotado|Adicionar/i })
-    expect(addBtn).toBeDisabled()
-    expect(mockAddItem).not.toHaveBeenCalled()
+    renderPdp('bolsa-colorida')
+    await screen.findByRole('heading', { name: 'Bolsa colorida' })
+    expect(screen.queryByText('Esgotado')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Adicionar ao carrinho/ })).toBeEnabled()
+  })
+
+  it('still says "Esgotado" when no variation has stock', async () => {
+    mockedGet.mockResolvedValue({
+      ...productWithVariants,
+      variants: productWithVariants.variants!.map((v) => ({ ...v, stock: 0 })),
+    })
+    renderPdp('bolsa-colorida')
+    await screen.findByRole('heading', { name: 'Bolsa colorida' })
+    expect(screen.getAllByText('Esgotado').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /Esgotado/ })).toBeDisabled()
   })
 
   it('adds selected variant to cart', async () => {

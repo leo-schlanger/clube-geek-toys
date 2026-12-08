@@ -39,6 +39,8 @@ import {
   VariantPicker,
   matchVariant,
   resolveVariantImages,
+  variantPurchaseState,
+  initialVariantSelection,
 } from '../../components/store/VariantPicker'
 import { productPhotoAlt } from '../../lib/shop-seo-text'
 import { ProductGrid } from '../../components/store/ProductGrid'
@@ -118,13 +120,8 @@ export default function ProductDetail() {
           setProduct(null)
         } else {
           setProduct(p)
-          // Preselect the first option of each axis
           if (p.hasVariants && p.variantAxes?.length) {
-            const init: Record<string, string> = {}
-            for (const axis of p.variantAxes) {
-              if (axis.options[0]) init[axis.name] = axis.options[0]
-            }
-            setVariantSel(init)
+            setVariantSel(initialVariantSelection(p))
           }
           if (isWholesale && p.wholesaleMinQty && p.wholesaleMinQty > 1) {
             setQuantity(p.wholesaleMinQty)
@@ -224,11 +221,15 @@ export default function ProductDetail() {
     stepMedia(delta < 0 ? 1 : -1)
   }
 
+  const variantState = product?.hasVariants ? variantPurchaseState(product, variantSel) : null
   const outOfStock = product
-    ? product.hasVariants
-      ? !matched || availableStock(matched) <= 0
+    ? variantState
+      ? variantState.kind === 'sold-out'
       : availableStock(product) <= 0
     : false
+  // Variation not (fully) chosen, or a dead-end combination: ask for a choice,
+  // never "Esgotado" while other variations have stock.
+  const needsChoice = variantState?.kind === 'choose' || variantState?.kind === 'unavailable'
   // A product (or the chosen variation) left at R$ 0,00 has no price to charge.
   // `createOrder` refuses it anyway; refusing here spares the customer the
   // address, the shipping quote and a dead end at the last click.
@@ -244,7 +245,7 @@ export default function ProductDetail() {
     isWholesale && product ? Math.max(1, product.wholesaleMinQty ?? 1) : 1
 
   function handleAddToCart() {
-    if (!product || outOfStock || unpriced || !canBuy) return
+    if (!product || outOfStock || needsChoice || unpriced || !canBuy) return
     if (product.hasVariants && !matched) {
       toast.error('Selecione a variação (cor/tamanho) antes de adicionar.')
       return
@@ -576,6 +577,14 @@ export default function ProductDetail() {
               <div className="mt-4 text-sm">
                 {outOfStock ? (
                   <Badge variant="secondary">Esgotado</Badge>
+                ) : variantState?.kind === 'choose' ? (
+                  <span className="text-muted-foreground">
+                    Falta escolher: {variantState.missing.join(' e ')}
+                  </span>
+                ) : variantState?.kind === 'unavailable' ? (
+                  <span className="text-muted-foreground">
+                    Indisponível nesta variação. Escolha outra.
+                  </span>
                 ) : unpriced ? (
                   <Badge variant="secondary">Indisponível — sem preço definido</Badge>
                 ) : displayStock <= 5 ? (
@@ -605,7 +614,7 @@ export default function ProductDetail() {
                     aria-label="Diminuir quantidade"
                     className="flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    disabled={outOfStock || quantity <= 1}
+                    disabled={outOfStock || needsChoice || quantity <= 1}
                   >
                     <Minus className="h-4 w-4" />
                   </button>
@@ -615,7 +624,7 @@ export default function ProductDetail() {
                     aria-label="Aumentar quantidade"
                     className="flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
                     onClick={() => setQuantity((q) => Math.min(displayStock, q + 1))}
-                    disabled={outOfStock || quantity >= displayStock}
+                    disabled={outOfStock || needsChoice || quantity >= displayStock}
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -625,14 +634,16 @@ export default function ProductDetail() {
                   size="lg"
                   className="sm:flex-1"
                   onClick={handleAddToCart}
-                  disabled={outOfStock || unpriced || !canBuy}
+                  disabled={outOfStock || needsChoice || unpriced || !canBuy}
                 >
                   <ShoppingCart className="h-5 w-5" />
                   {!canBuy
                     ? 'Em breve no atacado'
                     : outOfStock
                       ? 'Esgotado'
-                      : unpriced
+                      : needsChoice
+                        ? 'Escolha a variação'
+                        : unpriced
                         ? 'Indisponível'
                         : 'Adicionar ao carrinho'}
                 </Button>

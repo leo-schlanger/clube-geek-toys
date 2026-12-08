@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { VariantPicker, matchVariant, resolveVariantImages } from './VariantPicker'
+import {
+  VariantPicker,
+  matchVariant,
+  resolveVariantImages,
+  variantPurchaseState,
+  initialVariantSelection,
+} from './VariantPicker'
 import type { Product } from '../../types'
 
 const product: Product = {
@@ -100,5 +106,87 @@ describe('VariantPicker / matchVariant', () => {
       'https://example.com/preto.jpg',
     ])
     expect(resolveVariantImages(product, {}, null)).toEqual(['https://example.com/listing.jpg'])
+  })
+})
+
+describe('variantPurchaseState (family)', () => {
+  const axes = [
+    { name: 'Cor', options: ['Rosa', 'Preto'] },
+    { name: 'Tamanho', options: ['P', 'M'] },
+  ]
+  const combos = axes[0].options.flatMap((c) => axes[1].options.map((t) => ({ Cor: c, Tamanho: t })))
+  // Each combo: absent, inactive, 0 stock, in stock (4^4 = 256 catalogues).
+  const states = ['absent', 'inactive', 'zero', 'stock'] as const
+  const catalogues: (typeof states)[number][][] = []
+  for (let n = 0; n < 4 ** combos.length; n++) {
+    catalogues.push(combos.map((_, i) => states[Math.floor(n / 4 ** i) % 4]))
+  }
+  // Each axis: unset or any option (3 × 3 = 9 selections).
+  const selections = ['', ...axes[0].options].flatMap((c) =>
+    ['', ...axes[1].options].map((t) => ({ Cor: c, Tamanho: t }))
+  )
+
+  function build(cat: (typeof states)[number][]): Product {
+    return {
+      ...product,
+      variantAxes: axes,
+      variants: combos.flatMap((opts, i) =>
+        cat[i] === 'absent'
+          ? []
+          : [
+              {
+                id: `v${i}`,
+                productId: 'p1',
+                name: `${opts.Cor} / ${opts.Tamanho}`,
+                options: opts,
+                sku: null,
+                price: 80,
+                compareAtPrice: null,
+                stock: cat[i] === 'stock' ? 7 : 0,
+                images: [],
+                active: cat[i] !== 'inactive',
+                sortOrder: i,
+              },
+            ]
+      ),
+    }
+  }
+
+  it('is "sold-out" only when no active variant has stock, for every catalogue × selection', () => {
+    let checked = 0
+    for (const cat of catalogues) {
+      const p = build(cat)
+      const anyStock = cat.includes('stock')
+      for (const sel of selections) {
+        const state = variantPurchaseState(p, sel)
+        const complete = Boolean(sel.Cor && sel.Tamanho)
+        const own = complete
+          ? cat[combos.findIndex((c) => c.Cor === sel.Cor && c.Tamanho === sel.Tamanho)]
+          : null
+        const expected = !anyStock
+          ? 'sold-out'
+          : !complete
+            ? 'choose'
+            : own === 'stock'
+              ? 'ok'
+              : 'unavailable'
+        expect(state.kind, JSON.stringify({ cat, sel })).toBe(expected)
+        checked++
+      }
+    }
+    expect(checked).toBe(256 * 9)
+  })
+
+  it('initialVariantSelection lands on the first in-stock combination', () => {
+    for (const cat of catalogues) {
+      const p = build(cat)
+      const sel = initialVariantSelection(p)
+      const firstInStock = cat.indexOf('stock')
+      if (firstInStock < 0) expect(sel).toEqual({ Cor: 'Rosa', Tamanho: 'P' })
+      else {
+        expect(sel, JSON.stringify(cat)).toEqual(combos[firstInStock])
+        expect(variantPurchaseState(p, sel).kind).toBe('ok')
+      }
+    }
   })
 })
