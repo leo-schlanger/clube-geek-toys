@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { errorMessage } from "../../lib/api-client";
 import { reportAdminError } from "../../lib/admin-errors";
 import { Button, buttonVariants } from "../ui/button";
@@ -21,6 +21,7 @@ import {
   uploadProductImages,
   uploadProductMedia,
   uploadProductVideo,
+  uploadProductVideoFile,
   createCategory,
   updateCategory,
   deleteCategory,
@@ -409,6 +410,10 @@ export function ProductModal({
   const [videoUrl, setVideoUrl] = useState("");
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  // What the server holds right now. Removals on screen only save on "Salvar",
+  // so the server can still count photos/videos the seller already removed.
+  const savedImagesRef = useRef<string[]>(product?.images ?? []);
+  const savedVideosRef = useRef<ProductVideo[]>(product?.videos ?? []);
   const [cropSession, setCropSession] = useState<
     | { files: File[]; kind: "listing" }
     | { files: File[]; kind: "variant"; variantIndex: number }
@@ -474,6 +479,8 @@ export function ProductModal({
   useEffect(() => {
     setForm(toFormState(product));
     setImages(product?.images ?? []);
+    savedImagesRef.current = product?.images ?? [];
+    savedVideosRef.current = product?.videos ?? [];
     setPendingFiles([]);
     setVideos(product?.videos ?? []);
     setVideoUrl("");
@@ -557,7 +564,32 @@ export function ProductModal({
       for (const msg of errors) toast.error(msg);
       if (files.length === 0) return;
 
-      // Edit mode uploads immediately.
+      // Edit mode uploads immediately — unless the server's gallery, which still
+      // counts photos removed on screen, has no room. Then the files go up via
+      // /media and join the gallery on "Salvar", like the removal does.
+      if (
+        isEditMode &&
+        product?.id &&
+        savedImagesRef.current.length + files.length > MAX_PRODUCT_IMAGES
+      ) {
+        setUploadPhase("upload");
+        const uploaded = await uploadProductMedia(product.id, files);
+        if (!uploaded.ok) {
+          toast.error(uploaded.error);
+          return;
+        }
+        setImages((prev) => [
+          ...prev,
+          ...uploaded.urls.filter((url) => !prev.includes(url)),
+        ]);
+        toast.success(
+          files.length === 1
+            ? "Imagem enviada — clique em Salvar para gravar"
+            : `${files.length} imagens enviadas — clique em Salvar para gravar`,
+        );
+        return;
+      }
+
       if (isEditMode && product?.id) {
         setUploadPhase("upload");
         const result = await uploadProductImages(product.id, files);
@@ -568,6 +600,7 @@ export function ProductModal({
         // Append only the new URLs. The server's gallery still holds photos
         // removed on screen but not saved yet; adopting it brought them back.
         const added = result.added;
+        savedImagesRef.current = result.product.images;
         setImages((prev) => [...prev, ...added.filter((url) => !prev.includes(url))]);
         onImagesChange?.(product.id, result.product.images);
         if (result.skippedOverLimit > 0) {
@@ -684,12 +717,18 @@ export function ProductModal({
         return;
       }
 
-      const saved = await replaceProductImage(productId, previousUrl, nextUrl);
+      // A photo sent while the gallery was full is not on the server yet (it
+      // saves on "Salvar"), so there is nothing to swap there.
+      const onServer = savedImagesRef.current.includes(previousUrl);
+      if (onServer) {
+        const saved = await replaceProductImage(productId, previousUrl, nextUrl);
+        savedImagesRef.current = saved.images ?? [];
+        onImagesChange?.(productId, saved.images ?? []);
+      }
       setImages((prev) =>
         prev.map((url, i) => (i === index && url === previousUrl ? nextUrl : url)),
       );
-      onImagesChange?.(productId, saved.images ?? []);
-      toast.success("Foto atualizada");
+      toast.success(onServer ? "Foto atualizada" : "Foto atualizada — clique em Salvar para gravar");
     } catch (error) {
       reportAdminError("product.image.replace", error);
       toast.error(errorMessage(error, "Erro ao salvar a foto editada"));
@@ -985,11 +1024,28 @@ export function ProductModal({
 
     setUploadingVideo(true);
     try {
+      // The saved list still counts videos removed on screen; when that alone
+      // fills it, store the file only and let "Salvar" write the list.
+      if (savedVideosRef.current.length >= MAX_PRODUCT_VIDEOS) {
+        const stored = await uploadProductVideoFile(product.id, file);
+        if (!stored.ok) {
+          toast.error(stored.error);
+          return;
+        }
+        const video = stored.video;
+        setVideos((prev) =>
+          prev.some((v) => v.url === video.url) ? prev : [...prev, video],
+        );
+        toast.success("Vídeo enviado — clique em Salvar para gravar");
+        return;
+      }
+
       const result = await uploadProductVideo(product.id, file);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
+      savedVideosRef.current = result.product.videos ?? [];
       // The server appends the new video last. Taking its whole list would bring
       // back a video removed on screen but not saved yet (same as the photos).
       const uploaded = result.product.videos?.at(-1);
@@ -1002,8 +1058,10 @@ export function ProductModal({
     } catch (error) {
       reportAdminError("product.video.upload", error);
       toast.error(errorMessage(error, "Erro ao enviar o vídeo"));
+    } finally {
+      // Was after the try: an early return on error left the spinner on.
+      setUploadingVideo(false);
     }
-    setUploadingVideo(false);
   }
 
   async function handleCreateCategory() {

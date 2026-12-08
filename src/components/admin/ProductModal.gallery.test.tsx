@@ -8,7 +8,7 @@
  * photos pointing at the original's folder), which is how the shop hit it.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { Product, Category } from '../../types'
 
@@ -22,6 +22,7 @@ vi.mock('../../lib/products', () => ({
   uploadProductImages: vi.fn(),
   uploadProductMedia: vi.fn(),
   uploadProductVideo: vi.fn(),
+  uploadProductVideoFile: vi.fn(),
   createCategory: vi.fn(),
   deleteCategory: vi.fn(),
   replaceProductVariants: vi.fn(),
@@ -51,7 +52,14 @@ vi.mock('sonner', () => ({
 }))
 
 import { ProductModal } from './ProductModal'
-import { updateProduct, uploadProductImages, uploadProductVideo } from '../../lib/products'
+import {
+  updateProduct,
+  uploadProductImages,
+  uploadProductMedia,
+  uploadProductVideo,
+  uploadProductVideoFile,
+  replaceProductImage,
+} from '../../lib/products'
 
 const categories: Category[] = []
 
@@ -159,6 +167,136 @@ for (const kind of ['normal', 'duplicate'] as const) {
       await waitFor(() => expect(updateProduct).toHaveBeenCalled())
       const payload = vi.mocked(updateProduct).mock.calls[0][1] as { videos?: { url: string }[] }
       expect(payload.videos?.map((v) => v.url)).toEqual([mp4.url])
+    })
+  })
+}
+
+// The server's caps (30 photos, 5 videos) counted what was removed on screen
+// but not saved: a full gallery with one photo removed refused the new one
+// with «Remova alguma antes de enviar outra» (08/12/2026, Leo).
+function fullProduct(kind: 'normal' | 'duplicate'): Product {
+  const p = makeProduct(kind)
+  const folder = kind === 'normal' ? p.id : 'p-source'
+  return {
+    ...p,
+    images: Array.from({ length: 30 }, (_, i) => `${BASE}/${folder}/${i}.jpg`),
+    videos: Array.from({ length: 5 }, (_, i) => ({ kind: 'youtube', url: `https://www.youtube.com/watch?v=vid${i}aaaaaa` })),
+  } as unknown as Product
+}
+
+for (const kind of ['normal', 'duplicate'] as const) {
+  describe(`ProductModal — teto com remoção não salva (${kind})`, () => {
+    beforeEach(() => {
+      vi.clearAllMocks()
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    async function pickPhoto() {
+      fireEvent.change(screen.getByLabelText('Enviar imagens'), {
+        target: { files: [new File(['x'], 'nova.jpg', { type: 'image/jpeg' })] },
+      })
+      fireEvent.click(await screen.findByRole('button', { name: 'confirmar recorte' }))
+    }
+
+    it('full gallery, one removed: the new photo goes up via /media and Salvar writes 30', async () => {
+      const p = fullProduct(kind)
+      const fresh = `${BASE}/${p.id}/new.jpg`
+      vi.mocked(uploadProductMedia).mockResolvedValue({ ok: true, urls: [fresh] })
+      vi.mocked(updateProduct).mockResolvedValue(p)
+      renderEdit(p)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remover foto 1' }))
+      await pickPhoto()
+
+      await waitFor(() => expect(uploadProductMedia).toHaveBeenCalledWith(p.id, expect.any(Array)))
+      expect(uploadProductImages).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.getByText(/^\(30\/30\)$/)).toBeInTheDocument())
+
+      fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+      await waitFor(() => expect(updateProduct).toHaveBeenCalled())
+      const payload = vi.mocked(updateProduct).mock.calls[0][1] as { images?: string[] }
+      expect(payload.images).toEqual([...p.images.slice(1), fresh])
+    })
+
+    it('recropping a photo that is not on the server yet swaps it locally', async () => {
+      const p = fullProduct(kind)
+      const fresh = `${BASE}/${p.id}/new.jpg`
+      const recropped = `${BASE}/${p.id}/new-recrop.jpg`
+      vi.mocked(uploadProductMedia)
+        .mockResolvedValueOnce({ ok: true, urls: [fresh] })
+        .mockResolvedValueOnce({ ok: true, urls: [recropped] })
+      vi.mocked(updateProduct).mockResolvedValue(p)
+      // fileFromImageUrl fetches the bytes back.
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(new Blob(['x'], { type: 'image/jpeg' }), { headers: { 'Content-Type': 'image/jpeg' } })
+      )
+      renderEdit(p)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remover foto 1' }))
+      await pickPhoto()
+      await waitFor(() => expect(screen.getByText(/^\(30\/30\)$/)).toBeInTheDocument())
+
+      fireEvent.click(screen.getByRole('button', { name: 'Editar foto 30' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'confirmar recorte' }))
+      await waitFor(() => expect(uploadProductMedia).toHaveBeenCalledTimes(2))
+      expect(replaceProductImage).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+      await waitFor(() => expect(updateProduct).toHaveBeenCalled())
+      const payload = vi.mocked(updateProduct).mock.calls[0][1] as { images?: string[] }
+      expect(payload.images).toEqual([...p.images.slice(1), recropped])
+    })
+
+    it('gallery not full: still saves on the spot (unchanged path)', async () => {
+      const p = makeProduct(kind)
+      const fresh = `${BASE}/${p.id}/new.jpg`
+      vi.mocked(uploadProductImages).mockResolvedValue({
+        ok: true,
+        product: { ...p, images: [...p.images, fresh] },
+        skippedOverLimit: 0,
+        added: [fresh],
+      })
+      renderEdit(p)
+      fireEvent.click(screen.getByRole('button', { name: 'Remover foto 1' }))
+      await pickPhoto()
+      await waitFor(() => expect(uploadProductImages).toHaveBeenCalled())
+      expect(uploadProductMedia).not.toHaveBeenCalled()
+    })
+
+    it('5 saved videos, one removed: the MP4 is stored without appending and Salvar writes 5', async () => {
+      const p = fullProduct(kind)
+      const removed = p.videos![0]
+      const mp4 = { kind: 'file', url: `${BASE}/${p.id}/clip.mp4` }
+      vi.mocked(uploadProductVideoFile).mockResolvedValue({ ok: true, video: mp4 as never })
+      vi.mocked(updateProduct).mockResolvedValue(p)
+      renderEdit(p)
+
+      fireEvent.click(screen.getByRole('button', { name: `Remover vídeo ${removed.url}` }))
+      fireEvent.change(screen.getByLabelText('Enviar vídeo MP4'), {
+        target: { files: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })] },
+      })
+      await waitFor(() => expect(uploadProductVideoFile).toHaveBeenCalledWith(p.id, expect.any(File)))
+      expect(uploadProductVideo).not.toHaveBeenCalled()
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: `Remover vídeo ${mp4.url}` })).toBeInTheDocument()
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+      await waitFor(() => expect(updateProduct).toHaveBeenCalled())
+      const payload = vi.mocked(updateProduct).mock.calls[0][1] as { videos?: { url: string }[] }
+      expect(payload.videos?.map((v) => v.url)).toEqual([...p.videos!.slice(1).map((v) => v.url), mp4.url])
+    })
+
+    it('a failed MP4 upload does not leave the spinner on', async () => {
+      const p = makeProduct(kind)
+      vi.mocked(uploadProductVideo).mockResolvedValue({ ok: false, error: 'Falha no upload do vídeo.' })
+      renderEdit(p)
+      const input = screen.getByLabelText('Enviar vídeo MP4')
+      fireEvent.change(input, { target: { files: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })] } })
+      await waitFor(() => expect(uploadProductVideo).toHaveBeenCalled())
+      await waitFor(() => expect(screen.getByLabelText('Enviar vídeo MP4')).not.toBeDisabled())
     })
   })
 }

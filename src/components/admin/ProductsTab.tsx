@@ -16,7 +16,7 @@ import {
   getProductForEdit,
 } from '../../lib/products'
 import { formatCurrency } from '../../lib/utils'
-import { errorMessage } from '../../lib/api-client'
+import { ApiError, errorMessage } from '../../lib/api-client'
 import { reportAdminError } from '../../lib/admin-errors'
 import { toast } from 'sonner'
 import { Plus, Search, Package, Pencil, Trash2, Star, ImageOff, Copy, FolderTree, EyeOff } from 'lucide-react'
@@ -126,7 +126,11 @@ export function ProductsTab() {
         toast.success('Produto excluído')
         fetchProducts()
       } catch (error) {
-        reportAdminError('product.delete', error)
+        // A 409 is the expected refusal (active, sold, customer content): the
+        // toast already tells why, so it is not an error to file.
+        if (!(error instanceof ApiError && error.status === 409)) {
+          reportAdminError('product.delete', error)
+        }
         toast.error(errorMessage(error, 'Erro ao excluir produto'))
       }
     },

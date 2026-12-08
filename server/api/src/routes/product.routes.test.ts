@@ -471,6 +471,25 @@ describe('video upload', () => {
     expect((await api.post(`/${PID}/video`, { as: 'admin', form: new FormData() })).body.code).toBe('NO_VIDEO');
   });
 
+  // The modal sends ?append=0 when the saved list is full only because of
+  // videos removed on screen: the file is kept, products.videos is not touched.
+  it('?append=0 keeps the file and returns the video without appending', async () => {
+    svc.getProductById.mockResolvedValue({ id: PID });
+    const res = await api.post(`/${PID}/video?append=0`, { as: 'admin', form: form('video', [[MP4, 'clip.mp4', 'video/mp4']]) });
+    expect(res.status).toBe(201);
+    expect(res.body.video).toMatchObject({ kind: 'file' });
+    expect(res.body.video.url).toMatch(new RegExp(`/uploads/products/${PID}/`));
+    expect(svc.addProductVideo).not.toHaveBeenCalled();
+    expect(filesOnDisk()).toHaveLength(1);
+  });
+
+  it('?append=0 on a missing product answers 404 and removes the file', async () => {
+    svc.getProductById.mockResolvedValue(null);
+    const res = await api.post(`/${PID}/video?append=0`, { as: 'admin', form: form('video', [[MP4, 'clip.mp4', 'video/mp4']]) });
+    expect(res.status).toBe(404);
+    expect(filesOnDisk()).toHaveLength(0);
+  });
+
   it('removes the file when the service throws', async () => {
     svc.addProductVideo.mockRejectedValue(new Error('cap reached'));
     const res = await api.post(`/${PID}/video`, { as: 'admin', form: form('video', [[MP4, 'clip.mp4', 'video/mp4']]) });

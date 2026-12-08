@@ -28,6 +28,8 @@ vi.mock('../../lib/products', () => ({
 
 vi.mock('./ProductModal', () => ({ ProductModal: () => null }))
 
+vi.mock('../../lib/admin-errors', () => ({ reportAdminError: vi.fn() }))
+
 import { toast } from 'sonner'
 import { ApiError } from '../../lib/api-client'
 import {
@@ -36,6 +38,7 @@ import {
   deleteProductPermanently,
   listCategories,
 } from '../../lib/products'
+import { reportAdminError } from '../../lib/admin-errors'
 import { ProductsTab } from './ProductsTab'
 
 function makeProduct(over: Partial<Product> = {}): Product {
@@ -106,6 +109,16 @@ for (const layout of ['desktop', 'phone'] as const) {
       await renderTab()
       fireEvent.click(deleteButtons()[0])
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason))
+      // An expected refusal is not filed in error_logs.
+      expect(reportAdminError).not.toHaveBeenCalled()
+    })
+
+    it('files an unexpected failure (500) and still shows a message', async () => {
+      vi.mocked(deleteProductPermanently).mockRejectedValue(new ApiError('Erro interno', 500))
+      await renderTab()
+      fireEvent.click(deleteButtons()[0])
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Erro interno'))
+      expect(reportAdminError).toHaveBeenCalledWith('product.delete', expect.any(ApiError))
     })
 
     it('does nothing when the confirmation is declined', async () => {

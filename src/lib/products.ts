@@ -295,6 +295,28 @@ export type UploadProductVideoResult =
   | { ok: false; error: string }
 
 /** Uploads an MP4 and appends it to products.videos. External links go through the PATCH. */
+/**
+ * Stores an MP4 without adding it to products.videos; the caller writes it with
+ * the product PATCH. For when the saved list is full only because of videos
+ * removed on screen but not saved yet.
+ */
+export async function uploadProductVideoFile(
+  id: string,
+  file: File
+): Promise<{ ok: true; video: ProductVideo } | { ok: false; error: string }> {
+  const form = new FormData()
+  form.append('video', file)
+  const result = await apiRequest<{ video: ProductVideo }>(`/products/${id}/video?append=0`, {
+    method: 'POST',
+    body: form,
+    noRetry: true,
+    timeoutMs: 300_000,
+  })
+  return result.data?.video
+    ? { ok: true, video: result.data.video }
+    : { ok: false, error: result.error || 'Falha no upload do vídeo.' }
+}
+
 export async function uploadProductVideo(
   id: string,
   file: File

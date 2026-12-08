@@ -763,12 +763,25 @@ productRouter.post(
       }
 
       const url = `${env.API_URL}/uploads/products/${req.params.id}/${path.basename(file.path)}`;
+      const video = {
+        kind: 'file' as const,
+        url,
+        title: req.body?.title ? String(req.body.title).slice(0, 200) : undefined,
+      };
+      // ?append=0: store the file and return the video without touching
+      // products.videos. The modal uses it when the saved list is full only
+      // because of videos removed on screen; the PATCH on "Salvar" writes it.
+      if (req.query.append === '0') {
+        if (!(await productService.getProductById(req.params.id as string))) {
+          discardUpload(file.path);
+          throw new AppError(404, 'Produto não encontrado.', 'PRODUCT_NOT_FOUND');
+        }
+        log.info(`video-media product=${req.params.id} bytes=${file.size}`);
+        res.status(201).json({ video });
+        return;
+      }
       try {
-        const product = await productService.addProductVideo(req.params.id as string, {
-          kind: 'file',
-          url,
-          title: req.body?.title ? String(req.body.title).slice(0, 200) : undefined,
-        });
+        const product = await productService.addProductVideo(req.params.id as string, video);
         log.info(`video product=${req.params.id} bytes=${file.size}`);
         res.status(201).json(product);
       } catch (err) {
