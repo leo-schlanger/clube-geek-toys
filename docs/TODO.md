@@ -1,6 +1,6 @@
 # TODO - Plano de Melhorias do Projeto
 
-> **Ultima atualizacao:** 06 de Outubro de 2026
+> **Ultima atualizacao:** 08 de Dezembro de 2026
 
 ## Entregue em 01/09/2026
 
@@ -209,6 +209,23 @@ o sistema me diz o que fazer?
       Melhor Envio fecharia o ciclo e daria prazo médio de entrega real.
 - [x] **BAIXO — Etiqueta Melhor Envio + token em produção** — já rastreado na _(Resolvido — OAuth guardado no banco, `canBuyLabel: true` em 27/09; o `MELHOR_ENVIO_TOKEN` vazio no `.env` é o esperado (é só override manual) e o token se renova sozinho.)_
       seção da loja; segue bloqueado no `MELHOR_ENVIO_TOKEN` vazio.
+
+## Aberto pelo checkup de 07/12/2026
+
+Detalhes em [`CHECKUP-2026-12-07.md`](CHECKUP-2026-12-07.md). Correções no ar
+(`49fc52c`, `201bf4e`, `680a386`, `7c8e096`, `16f4916`, `5d4cc73`); ficou:
+
+- [ ] **MEDIO** — Equipe: contar e corrigir o estoque de 6 produtos ativos
+      inflados pelo bug da SKU nova (Bonés diversos 23 850, Camisetas kpop
+      diversos 3 800 e mais 4; lista no checkup). Não há como reconstruir os
+      valores pretendidos.
+- [ ] **MEDIO** — Reboot da VPS (kernel novo e libc6 pendentes desde 26/11),
+      com o AzuraCast de pé antes do nginx do clube. Decisão do Leo.
+- [ ] **BAIXO** — Ordem dos nomes no aviso do «Mesmo estoque em várias
+      variações».
+- [ ] **BAIXO** — 7 alertas moderados do npm via `exceljs` (sem correção que
+      não quebre); 6 PRs do Dependabot (#64–#69).
+- [ ] **BAIXO** — 294 produtos sem descrição (SEO da loja).
 
 ## Aberto pelo checkup de 06/10/2026
 
