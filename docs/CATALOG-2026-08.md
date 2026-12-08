@@ -37,6 +37,8 @@ variação na galeria do listing" em `ProductModal.test.tsx`.
 - **SKU não é copiado**: é único por natureza, quem duplica preenche o novo
 - **Estoque nasce zerado** (do produto e das variações): é outro produto físico; copiar o número faria a loja anunciar peça que não está na prateleira
 - O painel abre o clone já em edição
+- **Excluir de vez** (08/12/2026): «Desativar» só tira da loja, o produto continua na lista do painel. Produto inativo (o clone nasce assim) tem o botão **Excluir** (`DELETE /products/:id/permanent`). A API recusa com o motivo (409) se o produto está ativo (`PRODUCT_ACTIVE`), já tem pedido (`PRODUCT_HAS_ORDERS`; `order_items` é `ON DELETE SET NULL` e perderia o vínculo) ou tem avaliação/pergunta de cliente (`PRODUCT_HAS_CUSTOMER_CONTENT`). Os arquivos de imagem não são apagados: o clone aponta para a pasta do original. `DELETE /products/:id` continua a desativar (bundle antigo em cache chama-o com o texto «Desativar»).
+- **Foto removida que voltava** (08/12/2026): em edição, enviar foto grava na hora, mas remover só grava no Salvar. O modal trocava a galeria pela resposta do servidor, que ainda tinha a foto removida. Agora acrescenta só as URLs novas (`accepted` no `POST /images`); o mesmo para vídeo MP4.
 
 ### Até 5 categorias por produto
 
@@ -123,6 +125,7 @@ Só o **primeiro nome** de quem perguntou vai pra vitrine.
 | POST   | `/products/:id/media`          | admin   |
 | POST   | `/products/:id/video`          | admin   |
 | POST   | `/products/:id/duplicate`      | admin   |
+| DELETE | `/products/:id/permanent`      | admin   |
 | GET    | `/stock`                       | admin   |
 | PATCH  | `/stock`                       | admin   |
 | PATCH  | `/stock/:productId/threshold`  | admin   |

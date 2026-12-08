@@ -17,6 +17,7 @@ vi.mock('../config/database.js', () => ({
 const {
   listProducts,
   addProductImages,
+  deleteProductPermanently,
   addProductVideo,
   bulkSetProductCategories,
   createCategory,
@@ -480,5 +481,61 @@ describe('link previews — what WhatsApp shows for a shared link', () => {
   it('an unknown category returns null', async () => {
     routeSql(null);
     expect(await buildCategoryShareHtml('nao-existe', SHOP)).toBeNull();
+  });
+});
+
+// 08/12/2026: "Desativar" kept an accidental duplicate in the panel list. The
+// real delete is only for an inactive product that was never sold and has no
+// customer content; every refusal says why, and nothing is deleted.
+describe('deleteProductPermanently', () => {
+  type Scenario = { found: boolean; active: boolean; sold: boolean; content: boolean };
+
+  function script(s: Scenario) {
+    clientQuery.mockReset();
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (/FOR UPDATE/.test(sql)) return { rows: s.found ? [{ active: s.active }] : [] };
+      if (/FROM order_items/.test(sql)) return { rows: s.sold ? [{ '?column?': 1 }] : [] };
+      if (/FROM product_reviews/.test(sql)) return { rows: s.content ? [{ '?column?': 1 }] : [] };
+      return { rows: [] };
+    });
+  }
+
+  function deleted(): boolean {
+    return clientQuery.mock.calls.some(([sql]) => /DELETE FROM products/.test(sql as string));
+  }
+
+  // Every combination of the four facts: only one of the 16 may delete.
+  const cases: Scenario[] = [];
+  for (const found of [true, false])
+    for (const active of [true, false])
+      for (const sold of [true, false])
+        for (const content of [true, false]) cases.push({ found, active, sold, content });
+
+  it.each(cases)('found=$found active=$active sold=$sold content=$content', async (s) => {
+    script(s);
+    const run = deleteProductPermanently('p1');
+    if (!s.found) {
+      await expect(run).rejects.toMatchObject({ statusCode: 404, code: 'PRODUCT_NOT_FOUND' });
+    } else if (s.active) {
+      await expect(run).rejects.toMatchObject({ statusCode: 409, code: 'PRODUCT_ACTIVE' });
+    } else if (s.sold) {
+      await expect(run).rejects.toMatchObject({ statusCode: 409, code: 'PRODUCT_HAS_ORDERS' });
+    } else if (s.content) {
+      await expect(run).rejects.toMatchObject({ statusCode: 409, code: 'PRODUCT_HAS_CUSTOMER_CONTENT' });
+    } else {
+      await expect(run).resolves.toBeUndefined();
+    }
+    const shouldDelete = s.found && !s.active && !s.sold && !s.content;
+    expect(deleted()).toBe(shouldDelete);
+    const sqls = clientQuery.mock.calls.map(([sql]) => sql as string);
+    expect(sqls).toContain(shouldDelete ? 'COMMIT' : 'ROLLBACK');
+    expect(release).toHaveBeenCalled();
+  });
+
+  it('checks sales through the variants too', async () => {
+    script({ found: true, active: false, sold: false, content: false });
+    await deleteProductPermanently('p1');
+    const soldSql = clientQuery.mock.calls.map(([sql]) => sql as string).find((q) => /order_items/.test(q));
+    expect(soldSql).toMatch(/variant_id IN \(SELECT id FROM product_variants WHERE product_id = \$1\)/);
   });
 });

@@ -10,6 +10,7 @@ import {
   adminListProducts,
   bulkSetProductCategories,
   deleteProduct,
+  deleteProductPermanently,
   duplicateProduct,
   listCategories,
   getProductForEdit,
@@ -18,7 +19,7 @@ import { formatCurrency } from '../../lib/utils'
 import { errorMessage } from '../../lib/api-client'
 import { reportAdminError } from '../../lib/admin-errors'
 import { toast } from 'sonner'
-import { Plus, Search, Package, Pencil, Trash2, Star, ImageOff, Copy, FolderTree } from 'lucide-react'
+import { Plus, Search, Package, Pencil, Trash2, Star, ImageOff, Copy, FolderTree, EyeOff } from 'lucide-react'
 import { parseProductSort, ADMIN_CATALOG_PAGE_SIZE, type ProductSort } from '../../lib/product-sort'
 import { ProductSortSelect } from '../store/ProductSortSelect'
 import { Pagination } from '../ui/pagination'
@@ -91,14 +92,42 @@ export function ProductsTab() {
 
   const handleDelete = useCallback(
     async (product: Product) => {
-      if (!window.confirm(`Desativar o produto "${product.name}"?`)) return
+      if (
+        !window.confirm(
+          `Desativar o produto "${product.name}"? Ele some da loja mas continua nesta lista (para tirar da lista, use Excluir depois).`
+        )
+      )
+        return
       try {
         await deleteProduct(product.id)
-        toast.success('Produto desativado')
+        toast.success('Produto desativado: saiu da loja. Para tirar da lista, use Excluir.')
         fetchProducts()
       } catch (error) {
         reportAdminError('product.deactivate', error)
         toast.error(errorMessage(error, 'Erro ao desativar produto'))
+      }
+    },
+    [fetchProducts]
+  )
+
+  // "Desativar" only hides the product, so it stayed in this list and an
+  // accidental duplicate looked impossible to remove. Inactive rows get a real
+  // delete; the API refuses (with the reason) one that was already sold.
+  const handlePermanentDelete = useCallback(
+    async (product: Product) => {
+      if (
+        !window.confirm(
+          `Excluir de vez o produto "${product.name}"? Ele sai da lista e não dá para desfazer.`
+        )
+      )
+        return
+      try {
+        await deleteProductPermanently(product.id)
+        toast.success('Produto excluído')
+        fetchProducts()
+      } catch (error) {
+        reportAdminError('product.delete', error)
+        toast.error(errorMessage(error, 'Erro ao excluir produto'))
       }
     },
     [fetchProducts]
@@ -362,7 +391,7 @@ export function ProductsTab() {
                   </div>
                   {/* Even grid: three flex buttons pushed "Desativar" past the
                       card's edge at 390px. */}
-                  <div className={`mt-3 grid gap-2 ${product.active ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
                     <Button size="sm" className="h-9 w-full gap-1 px-1 text-xs" onClick={() => openEdit(product)}>
                       <Pencil className="h-4 w-4" />
                       Editar
@@ -376,15 +405,25 @@ export function ProductsTab() {
                       <Copy className="h-4 w-4" />
                       Duplicar
                     </Button>
-                    {product.active && (
+                    {product.active ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 w-full gap-1 px-1 text-xs"
+                        onClick={() => handleDelete(product)}
+                      >
+                        <EyeOff className="h-4 w-4" />
+                        Desativar
+                      </Button>
+                    ) : (
                       <Button
                         size="sm"
                         variant="outline"
                         className="h-9 w-full gap-1 px-1 text-xs text-red-600"
-                        onClick={() => handleDelete(product)}
+                        onClick={() => handlePermanentDelete(product)}
                       >
                         <Trash2 className="h-4 w-4" />
-                        Desativar
+                        Excluir
                       </Button>
                     )}
                   </div>
@@ -517,13 +556,25 @@ export function ProductsTab() {
                         >
                           <Copy className="h-4 w-4" />
                         </Button>
-                        {product.active && (
+                        {product.active ? (
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDelete(product)}
+                            className="h-8 w-8 p-0"
+                            title="Desativar produto (some da loja, continua aqui)"
+                            aria-label="Desativar produto"
+                          >
+                            <EyeOff className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handlePermanentDelete(product)}
                             className="text-red-500 hover:text-red-600 hover:bg-red-500/10 h-8 w-8 p-0"
-                            title="Desativar produto"
+                            title="Excluir produto de vez"
+                            aria-label="Excluir produto"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

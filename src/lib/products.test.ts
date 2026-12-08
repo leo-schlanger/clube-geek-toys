@@ -27,6 +27,7 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
+  deleteProductPermanently,
   uploadProductImages,
 } from './products'
 
@@ -191,7 +192,48 @@ describe('products API client', () => {
       expect.objectContaining({ method: 'POST', noRetry: true, timeoutMs: 120_000 })
     )
     // skippedOverLimit reports how many photos did not fit under the cap.
-    expect(res).toEqual({ ok: true, product, skippedOverLimit: 0 })
+    // `product.images` is empty and no `accepted` came back: nothing was added.
+    expect(res).toEqual({ ok: true, product, skippedOverLimit: 0, added: [] })
+  })
+
+  // The modal appends `added` instead of adopting the server's gallery, which
+  // still holds photos removed on screen but not yet saved (08/12/2026).
+  it('uploadProductImages reports only the new URLs, across batches', async () => {
+    const files = Array.from({ length: 21 }, (_, i) => new File(['x'], `${i}.jpg`, { type: 'image/jpeg' }))
+    mockedRequest
+      .mockResolvedValueOnce({
+        data: { ...product, images: ['removed-on-screen', 'n1'], accepted: ['n1'], skippedOverLimit: 0 },
+        status: 201,
+      })
+      .mockResolvedValueOnce({
+        data: { ...product, images: ['removed-on-screen', 'n1', 'n2'], accepted: ['n2'], skippedOverLimit: 0 },
+        status: 201,
+      })
+    const res = await uploadProductImages('p1', files)
+    expect(mockedRequest).toHaveBeenCalledTimes(2)
+    expect(res).toMatchObject({ ok: true, added: ['n1', 'n2'] })
+  })
+
+  it('uploadProductImages falls back to the tail of the gallery on an API without `accepted`', async () => {
+    const files = [new File(['x'], 'a.jpg'), new File(['y'], 'b.jpg'), new File(['z'], 'c.jpg')]
+    mockedRequest.mockResolvedValue({
+      data: { ...product, images: ['old', 'removed-on-screen', 'n1', 'n2'], skippedOverLimit: 1 },
+      status: 201,
+    })
+    const res = await uploadProductImages('p1', files)
+    expect(res).toMatchObject({ ok: true, added: ['n1', 'n2'], skippedOverLimit: 1 })
+  })
+
+  it('deleteProductPermanently calls the permanent route and surfaces a refusal', async () => {
+    mockedApi.delete.mockResolvedValue({ status: 204 })
+    await expect(deleteProductPermanently('p1')).resolves.toBeUndefined()
+    expect(mockedApi.delete).toHaveBeenCalledWith('/products/p1/permanent', expect.anything())
+    mockedApi.delete.mockResolvedValue({ error: 'Este produto já tem pedidos', code: 'PRODUCT_HAS_ORDERS', status: 409 })
+    await expect(deleteProductPermanently('p1')).rejects.toMatchObject({
+      message: 'Este produto já tem pedidos',
+      status: 409,
+      code: 'PRODUCT_HAS_ORDERS',
+    })
   })
 
   it('uploadProductImages surfaces API error', async () => {

@@ -284,6 +284,12 @@ export async function deleteProduct(id: string): Promise<void> {
   unwrapApiVoid(result, 'Não foi possível desativar o produto.')
 }
 
+/** Removes an inactive product for good; the API refuses (409, with the reason) if it was sold. */
+export async function deleteProductPermanently(id: string): Promise<void> {
+  const result = await api.delete(`/products/${id}/permanent`, PRODUCT_WRITE_OPTS)
+  unwrapApiVoid(result, 'Não foi possível excluir o produto.')
+}
+
 export type UploadProductVideoResult =
   | { ok: true; product: Product }
   | { ok: false; error: string }
@@ -320,7 +326,7 @@ export const MAX_IMAGE_UPLOAD_BATCH = 20
 export const MAX_PRODUCT_CATEGORIES = 5
 
 export type UploadProductImagesResult =
-  | { ok: true; product: Product; skippedOverLimit: number }
+  | { ok: true; product: Product; skippedOverLimit: number; added: string[] }
   | { ok: false; error: string }
 
 export type UploadProductMediaResult =
@@ -364,20 +370,28 @@ export async function uploadProductImages(
   }
   let product: Product | null = null
   let skippedOverLimit = 0
+  const added: string[] = []
 
   for (const chunk of chunkFiles(files)) {
-    const result = await postImages<Product>(`/products/${id}/images`, chunk)
+    const result = await postImages<Product & { skippedOverLimit?: number; accepted?: string[] }>(
+      `/products/${id}/images`,
+      chunk
+    )
     if (!result.data) {
       // A batch failed: earlier ones are already saved, so report the error
       // without discarding what was written.
       return { ok: false, error: result.error || 'Falha no upload das imagens.' }
     }
     product = result.data
-    skippedOverLimit += (result.data as Product & { skippedOverLimit?: number }).skippedOverLimit ?? 0
+    const skipped = result.data.skippedOverLimit ?? 0
+    skippedOverLimit += skipped
+    // An API without `accepted` appends the kept files at the end of the gallery.
+    const kept = chunk.length - skipped
+    added.push(...(result.data.accepted ?? (kept > 0 ? (result.data.images ?? []).slice(-kept) : [])))
   }
 
   return product
-    ? { ok: true, product, skippedOverLimit }
+    ? { ok: true, product, skippedOverLimit, added }
     : { ok: false, error: 'Falha no upload das imagens.' }
 }
 

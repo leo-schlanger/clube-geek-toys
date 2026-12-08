@@ -21,6 +21,7 @@ vi.mock('../../lib/products', () => ({
   adminListProducts: vi.fn(),
   bulkSetProductCategories: vi.fn(),
   deleteProduct: vi.fn(),
+  deleteProductPermanently: vi.fn(),
   duplicateProduct: vi.fn(),
   listCategories: vi.fn(),
   getProductForEdit: vi.fn(),

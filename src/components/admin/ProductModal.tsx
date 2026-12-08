@@ -565,7 +565,10 @@ export function ProductModal({
           toast.error(result.error);
           return;
         }
-        setImages(result.product.images);
+        // Append only the new URLs. The server's gallery still holds photos
+        // removed on screen but not saved yet; adopting it brought them back.
+        const added = result.added;
+        setImages((prev) => [...prev, ...added.filter((url) => !prev.includes(url))]);
         onImagesChange?.(product.id, result.product.images);
         if (result.skippedOverLimit > 0) {
           toast.error(
@@ -987,7 +990,14 @@ export function ProductModal({
         toast.error(result.error);
         return;
       }
-      setVideos(result.product.videos ?? []);
+      // The server appends the new video last. Taking its whole list would bring
+      // back a video removed on screen but not saved yet (same as the photos).
+      const uploaded = result.product.videos?.at(-1);
+      if (uploaded) {
+        setVideos((prev) =>
+          prev.some((v) => v.url === uploaded.url) ? prev : [...prev, uploaded],
+        );
+      }
       toast.success("Vídeo enviado");
     } catch (error) {
       reportAdminError("product.video.upload", error);

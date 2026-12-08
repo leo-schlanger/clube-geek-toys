@@ -49,6 +49,7 @@ const svc = vi.hoisted(() => ({
   replaceVariants: vi.fn(),
   listVariants: vi.fn(),
   deactivateProduct: vi.fn(),
+  deleteProductPermanently: vi.fn(),
   replaceProductImage: vi.fn(),
   addProductImages: vi.fn(),
   addProductVideo: vi.fn(),
@@ -230,6 +231,7 @@ describe('admin guard', () => {
     ['post', '/'],
     ['patch', `/${PID}`],
     ['delete', `/${PID}`],
+    ['delete', `/${PID}/permanent`],
     ['get', `/${PID}/edit`],
     ['post', `/${PID}/duplicate`],
     ['patch', '/bulk/categories'],
@@ -298,6 +300,14 @@ describe('admin product CRUD', () => {
 
     expect((await api.delete(`/${PID}`, { as: 'admin' })).status).toBe(204);
     expect(svc.deactivateProduct).toHaveBeenCalledWith(PID);
+    // The old route keeps its meaning: a cached bundle labels it "Desativar".
+    expect(svc.deleteProductPermanently).not.toHaveBeenCalled();
+  });
+
+  it('deletes for good on /permanent, admin only', async () => {
+    expect((await api.delete(`/${PID}/permanent`, { as: 'admin' })).status).toBe(204);
+    expect(svc.deleteProductPermanently).toHaveBeenCalledWith(PID);
+    expect(svc.deactivateProduct).not.toHaveBeenCalled();
   });
 
   it('re-files a selection in bulk, and caps it', async () => {

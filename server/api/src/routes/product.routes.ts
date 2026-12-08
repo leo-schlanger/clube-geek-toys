@@ -425,6 +425,17 @@ productRouter.delete('/:id', authenticate, requireRole('admin'), async (req, res
   }
 });
 
+// Separate route on purpose: an old cached admin bundle still calls DELETE /:id
+// under the label "Desativar", so that one must keep deactivating.
+productRouter.delete('/:id/permanent', authenticate, requireRole('admin'), async (req, res, next) => {
+  try {
+    await productService.deleteProductPermanently(req.params.id as string);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ─── Admin: product image upload ─────────────────────────────────────────────
 
 const PRODUCT_IMAGE_MAX_BYTES = 40 * 1024 * 1024; // 40 MB — 4K phone photos; client resizes before send
@@ -644,7 +655,13 @@ productRouter.post(
       log.info(`product=${productId} kept=${result.accepted.length}/${files.length}` +
           `${result.rejected.length ? ` over-limit=${result.rejected.length}` : ''}` +
           `${sawHeic ? ' heic-skipped' : ''}`);
-      res.status(201).json({ ...result.product, skippedOverLimit: result.rejected.length });
+      // `accepted` lets the modal append only the new URLs: the gallery in the
+      // response still holds photos removed on screen but not yet saved.
+      res.status(201).json({
+        ...result.product,
+        skippedOverLimit: result.rejected.length,
+        accepted: result.accepted,
+      });
     } catch (err) {
       next(err);
     }

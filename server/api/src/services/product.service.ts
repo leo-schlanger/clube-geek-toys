@@ -990,6 +990,67 @@ export async function deactivateProduct(id: string): Promise<void> {
   if (result.rows.length === 0) throw new AppError(404, 'Produto não encontrado.', 'PRODUCT_NOT_FOUND');
 }
 
+/**
+ * Hard delete, for a product that should never have existed (an accidental
+ * duplicate). Only an inactive product with no sale and no customer content:
+ * order_items is ON DELETE SET NULL, so deleting a sold product would orphan
+ * the sales history. Image files stay on disk — a clone points at the
+ * original's folder.
+ */
+export async function deleteProductPermanently(id: string): Promise<void> {
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(`SELECT active FROM products WHERE id = $1 FOR UPDATE`, [id]);
+    if (found.rows.length === 0) throw new AppError(404, 'Produto não encontrado.', 'PRODUCT_NOT_FOUND');
+    if (found.rows[0].active) {
+      throw new AppError(
+        409,
+        'Este produto está ativo na loja. Desative-o primeiro e depois exclua.',
+        'PRODUCT_ACTIVE'
+      );
+    }
+
+    const sold = await client.query(
+      `SELECT 1 FROM order_items
+        WHERE product_id = $1
+           OR variant_id IN (SELECT id FROM product_variants WHERE product_id = $1)
+        LIMIT 1`,
+      [id]
+    );
+    if (sold.rows.length > 0) {
+      throw new AppError(
+        409,
+        'Este produto já tem pedidos, então não pode ser excluído (o histórico de vendas precisa dele). Ele continua desativado e não aparece na loja.',
+        'PRODUCT_HAS_ORDERS'
+      );
+    }
+
+    const customerContent = await client.query(
+      `SELECT 1 FROM product_reviews WHERE product_id = $1
+       UNION ALL
+       SELECT 1 FROM product_questions WHERE product_id = $1
+       LIMIT 1`,
+      [id]
+    );
+    if (customerContent.rows.length > 0) {
+      throw new AppError(
+        409,
+        'Este produto tem avaliações ou perguntas de clientes, então não pode ser excluído. Ele continua desativado e não aparece na loja.',
+        'PRODUCT_HAS_CUSTOMER_CONTENT'
+      );
+    }
+
+    await client.query(`DELETE FROM products WHERE id = $1`, [id]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 function brl(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }

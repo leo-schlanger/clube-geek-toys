@@ -229,5 +229,12 @@ test.describe('Admin and shop flows (production)', () => {
     await shop.goto(`${SHOP}/?search=${encodeURIComponent('ZZZ E2E')}`, { waitUntil: 'networkidle' })
     await expect(shop.getByText(PRODUCT_NAME)).toHaveCount(0)
     await shop.close()
+
+    // Deactivated rows stay in the panel; "Excluir" removes it for good (and
+    // cleans the e2e product). It was never sold, so the API accepts.
+    page.once('dialog', (d) => d.accept())
+    await row.first().getByRole('button', { name: /Excluir produto/i }).click()
+    await expect(page.getByText(/Produto excluído/i)).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('row', { name: new RegExp(PRODUCT_NAME) })).toHaveCount(0)
   })
 })
