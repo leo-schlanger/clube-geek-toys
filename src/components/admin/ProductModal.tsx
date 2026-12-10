@@ -130,6 +130,11 @@ type VariantRow = Omit<VariantInput, "price" | "stock"> & {
   stock?: number | string;
 };
 
+/** One confirmation at a time: stock fill or sell-price fill. */
+type BulkPending =
+  | { kind: "stock"; value: number; names: string[] }
+  | { kind: "price"; value: string; names: string[] };
+
 interface AxisDraft {
   name: string;
   optionsText: string;
@@ -1431,14 +1436,13 @@ export function ProductModal({
     variacoes: hasVariants ? variantRows.length : 0,
   };
 
-  // Bulk fill: same stock on every SKU (or on one option, e.g. all sizes of
-  // one colour). Only fills the rows; nothing is written until Save.
+  // Bulk fill: same stock or sell price on every SKU (or on one option).
+  // Only fills the rows; nothing is written until Save. Price keeps the
+  // typed text ("19.90"), same as the per-row field.
   const [bulkStock, setBulkStock] = useState("");
+  const [bulkPrice, setBulkPrice] = useState("");
   const [bulkScope, setBulkScope] = useState("");
-  const [bulkPending, setBulkPending] = useState<{
-    value: number;
-    names: string[];
-  } | null>(null);
+  const [bulkPending, setBulkPending] = useState<BulkPending | null>(null);
 
   const bulkScopes: { key: string; label: string; count: number }[] = [];
   {
@@ -1474,10 +1478,40 @@ export function ProductModal({
       toast.error("Nenhuma variação nessa opção.");
       return;
     }
-    setBulkPending({ value: n, names: targets.map((r) => r.name) });
+    setBulkPending({
+      kind: "stock",
+      value: n,
+      names: targets.map((r) => r.name),
+    });
   }
 
-  /** Product total once the pending fill is applied (active SKUs only). */
+  function askBulkPrice() {
+    const raw = bulkPrice.trim();
+    const n = Number(raw);
+    if (raw === "" || !Number.isFinite(n) || n < 0 || n > MAX_PRODUCT_PRICE) {
+      toast.error(
+        `Digite o preço (de 0 a ${MAX_PRODUCT_PRICE.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}).`,
+      );
+      return;
+    }
+    const targets = bulkTargets();
+    if (!targets.length) {
+      toast.error("Nenhuma variação nessa opção.");
+      return;
+    }
+    setBulkPending({
+      kind: "price",
+      value: raw,
+      names: targets.map((r) => r.name),
+    });
+  }
+
+  /** Drop one warning. The other kind, if open, stays. */
+  function dismissBulk(kind: BulkPending["kind"]) {
+    setBulkPending((current) => (current?.kind === kind ? null : current));
+  }
+
+  /** Product total once the pending stock fill is applied (active SKUs only). */
   function bulkTotalAfter(p: { value: number; names: string[] }): number {
     const names = new Set(p.names);
     return variantRows.reduce((sum, r) => {
@@ -1489,15 +1523,27 @@ export function ProductModal({
   }
 
   function confirmBulkStock() {
-    if (!bulkPending) return;
-    const names = new Set(bulkPending.names);
+    if (bulkPending?.kind !== "stock") return;
+    const pending = bulkPending;
+    const names = new Set(pending.names);
     setVariantRows((rows) =>
-      rows.map((r) =>
-        names.has(r.name) ? { ...r, stock: bulkPending.value } : r,
-      ),
+      rows.map((r) => (names.has(r.name) ? { ...r, stock: pending.value } : r)),
     );
     toast.success(
-      `Estoque ${bulkPending.value} preenchido em ${names.size} variação(ões). Clique em Salvar para gravar.`,
+      `Estoque ${pending.value} preenchido em ${names.size} variação(ões). Clique em Salvar para gravar.`,
+    );
+    setBulkPending(null);
+  }
+
+  function confirmBulkPrice() {
+    if (bulkPending?.kind !== "price") return;
+    const pending = bulkPending;
+    const names = new Set(pending.names);
+    setVariantRows((rows) =>
+      rows.map((r) => (names.has(r.name) ? { ...r, price: pending.value } : r)),
+    );
+    toast.success(
+      `Preço ${pending.value} preenchido em ${names.size} variação(ões). Clique em Salvar para gravar.`,
     );
     setBulkPending(null);
   }
@@ -2535,15 +2581,15 @@ export function ProductModal({
 
                       {variantRows.length > 1 && (
                         <div
-                          className="space-y-2 rounded border p-3"
+                          className="min-w-0 space-y-2 rounded border p-3"
                           role="group"
-                          aria-labelledby="bulk-stock-title"
+                          aria-labelledby="bulk-fill-title"
                         >
                           <p
-                            id="bulk-stock-title"
+                            id="bulk-fill-title"
                             className="text-sm font-medium"
                           >
-                            Mesmo estoque em várias variações
+                            Mesmo estoque ou preço em várias variações
                           </p>
                           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-end">
                             <label className="min-w-0 space-y-1">
@@ -2582,7 +2628,7 @@ export function ProductModal({
                                 value={bulkStock}
                                 onChange={(e) => {
                                   setBulkStock(e.target.value);
-                                  setBulkPending(null);
+                                  dismissBulk("stock");
                                 }}
                                 aria-label="Estoque de cada variação"
                               />
@@ -2596,7 +2642,37 @@ export function ProductModal({
                               Preencher
                             </Button>
                           </div>
-                          {bulkPending && (
+                          <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                            <label className="min-w-0 space-y-1">
+                              <span className="text-xs font-medium text-muted-foreground">
+                                Preço de cada
+                              </span>
+                              <Input
+                                className="h-10 min-w-0"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                max={MAX_PRODUCT_PRICE}
+                                inputMode="decimal"
+                                placeholder="0.00"
+                                value={bulkPrice}
+                                onChange={(e) => {
+                                  setBulkPrice(e.target.value);
+                                  dismissBulk("price");
+                                }}
+                                aria-label="Preço de cada variação"
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-10 min-w-0 w-full sm:w-auto"
+                              onClick={askBulkPrice}
+                            >
+                              Preencher preço
+                            </Button>
+                          </div>
+                          {bulkPending?.kind === "stock" && (
                             <div
                               role="alert"
                               className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
@@ -2610,16 +2686,52 @@ export function ProductModal({
                                 {bulkPending.names.slice(0, 4).join(", ")}
                                 {bulkPending.names.length > 4 ? ", …" : ""}).
                                 Total do produto depois:{" "}
-                                <strong>
-                                  {bulkTotalAfter(bulkPending)}
-                                </strong>
-                                . Só grava quando você clicar em Salvar.
+                                <strong>{bulkTotalAfter(bulkPending)}</strong>.
+                                Só grava quando você clicar em Salvar.
                               </p>
                               <div className="flex gap-2">
                                 <Button
                                   type="button"
                                   size="sm"
                                   onClick={confirmBulkStock}
+                                >
+                                  Confirmar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setBulkPending(null)}
+                                >
+                                  Cancelar
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                          {bulkPending?.kind === "price" && (
+                            <div
+                              role="alert"
+                              className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+                            >
+                              <p>
+                                Vai trocar o preço de{" "}
+                                <strong>
+                                  {bulkPending.names.length} variação(ões)
+                                </strong>{" "}
+                                para{" "}
+                                <strong>
+                                  {formatCurrency(Number(bulkPending.value))}
+                                </strong>{" "}
+                                cada (
+                                {bulkPending.names.slice(0, 4).join(", ")}
+                                {bulkPending.names.length > 4 ? ", …" : ""}).
+                                Só grava quando você clicar em Salvar.
+                              </p>
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={confirmBulkPrice}
                                 >
                                   Confirmar
                                 </Button>

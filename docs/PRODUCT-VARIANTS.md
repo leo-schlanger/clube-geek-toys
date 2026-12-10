@@ -89,11 +89,13 @@ Os originais guardados não são servidos: o nginx responde 404 em `/uploads/.or
 
 ### `mergeVariantMatrix` vs "Gerar combinações"
 
-| Caminho                               | O que faz                                                                                                                                                                                                 |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Botão **Gerar combinações**           | Refaz a matriz a partir dos eixos: combinação que não existe mais **some**. Preserva preço/estoque/foto das linhas de mesmo nome; linha nova começa com estoque 0 (nunca o do produto).                   |
-| **Salvar** (merge automático)         | Só **acrescenta** os SKUs que os eixos pedem e ainda não existem. Nunca apaga uma linha — ela pode ter estoque e foto. A linha nova começa com estoque 0. Se sobrar linha fora dos eixos, o painel avisa. |
-| **Mesmo estoque em várias variações** | Preenche o mesmo estoque em todas as linhas, ou só nas de uma opção (ex.: «Só Cor: Rosa»). Mostra quantas mudam e o total depois, pede Confirmar e **não grava**: o Salvar é que grava.                   |
+| Caminho                                        | O que faz                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Botão **Gerar combinações**                    | Refaz a matriz a partir dos eixos: combinação que não existe mais **some**. Preserva preço/estoque/foto das linhas de mesmo nome; linha nova começa com estoque 0 (nunca o do produto).                                                                                                                     |
+| **Salvar** (merge automático)                  | Só **acrescenta** os SKUs que os eixos pedem e ainda não existem. Nunca apaga uma linha — ela pode ter estoque e foto. A linha nova começa com estoque 0. Se sobrar linha fora dos eixos, o painel avisa.                                                                                                   |
+| **Mesmo estoque ou preço em várias variações** | Preenche o mesmo estoque ou o mesmo preço de venda em todas as linhas, ou só nas de uma opção (ex.: «Só Cor: Rosa»). Estoque: mostra quantas mudam e o total depois. Preço: mostra quantas e o valor em reais. Pede Confirmar e **não grava** — o Salvar é que grava. Só um aviso de cada vez (10/12/2026). |
+
+Desde 10/12/2026 o preço usa «Preço de cada» e «Preencher preço», no mesmo seletor «Aplicar em» (não há segundo combobox). Confirmar copia o texto digitado para as linhas (ex.: `19.90` continua `19.90`). Vazio, inválido, negativo ou acima de R$ 999.999,99 não abre o aviso. R$ 0,00 pode ser preenchido; no Salvar, produto ativo continua a exigir pelo menos uma variação acima de zero. A aba Estoque do painel não tem este atalho: lá cada campo grava na hora.
 
 ## Editar produto no admin
 
