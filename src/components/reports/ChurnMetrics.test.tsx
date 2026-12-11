@@ -106,7 +106,20 @@ describe('ChurnMetrics', () => {
     render(<ChurnMetrics data={highChurnData} />)
 
     expect(screen.getByText(/churn alto/i)).toBeInTheDocument()
-    expect(screen.getByText(/está alta/)).toBeInTheDocument()
+    expect(screen.getByText(/média do período está alta/)).toBeInTheDocument()
     expect(screen.queryByText(/abaixo da média/)).not.toBeInTheDocument()
+  })
+
+  // qa 11/12/2026: average 8.3% next to "Taxa Atual 0%" read as a contradiction.
+  it('média alta com o último mês a 0%: o veredito fala da média e diz que o mês caiu', () => {
+    const data: ChurnData[] = [
+      { period: 'Out/26', churnRate: 12.5, churned: 5, total: 40 },
+      { period: 'Nov/26', churnRate: 12.4, churned: 5, total: 40 },
+      { period: 'Dez/26', churnRate: 0, churned: 0, total: 40 },
+    ]
+    render(<ChurnMetrics data={data} />)
+    expect(screen.getByText(/média do período está alta/)).toBeInTheDocument()
+    expect(screen.getByText(/último mês ficou abaixo da média/)).toBeInTheDocument()
+    expect(screen.queryByText(/taxa de churn está alta/i)).not.toBeInTheDocument()
   })
 })

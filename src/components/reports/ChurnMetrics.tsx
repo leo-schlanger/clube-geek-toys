@@ -176,9 +176,9 @@ export function ChurnMetrics({ data, loading }: ChurnMetricsProps) {
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            {metrics.avgRate < 2 ? 'A taxa de churn está dentro do esperado. Continue monitorando.' :
-             metrics.avgRate < 5 ? 'A taxa de churn está moderada. Considere ações de retenção.' :
-             'A taxa de churn está alta. Vale analisar as causas e planejar ações de retenção.'}
+            {metrics.avgRate < 2 ? 'A média do período está dentro do esperado. Continue monitorando.' :
+             metrics.avgRate < 5 ? 'A média do período está moderada. Considere ações de retenção.' :
+             'A média do período está alta. Vale analisar as causas e planejar ações de retenção.'}
             {data.length > 1 && metrics.avgRate >= 2 && metrics.currentRate < metrics.avgRate &&
               ' O último mês ficou abaixo da média.'}
           </p>
