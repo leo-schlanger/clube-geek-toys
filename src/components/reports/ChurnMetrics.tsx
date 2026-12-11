@@ -166,16 +166,21 @@ export function ChurnMetrics({ data, loading }: ChurnMetricsProps) {
               metrics.avgRate < 5 ? 'bg-yellow-500' :
               'bg-red-500'
             }`} />
+            {/* The verdict reads the period average; say so, or a high verdict
+                next to a 0% "Taxa Atual" looks like a contradiction. */}
             <span className="text-sm font-medium">
-              {metrics.avgRate < 2 ? 'Saúde Excelente' :
-               metrics.avgRate < 5 ? 'Atenção Necessária' :
-               'Churn Alto - Ações Urgentes'}
+              {metrics.avgRate < 2 ? 'Saúde excelente' :
+               metrics.avgRate < 5 ? 'Atenção necessária' :
+               'Churn alto'}{' '}
+              <span className="font-normal text-muted-foreground">(média do período)</span>
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
             {metrics.avgRate < 2 ? 'A taxa de churn está dentro do esperado. Continue monitorando.' :
-             metrics.avgRate < 5 ? 'A taxa de churn esta moderada. Considere acoes de retencao.' :
-             'A taxa de churn esta alta. Recomendado analisar causas e implementar estrategias de retencao.'}
+             metrics.avgRate < 5 ? 'A taxa de churn está moderada. Considere ações de retenção.' :
+             'A taxa de churn está alta. Vale analisar as causas e planejar ações de retenção.'}
+            {data.length > 1 && metrics.avgRate >= 2 && metrics.currentRate < metrics.avgRate &&
+              ' O último mês ficou abaixo da média.'}
           </p>
         </div>
       </CardContent>

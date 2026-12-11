@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { z } from 'zod'
 import { useAuth } from '../contexts/AuthContext'
 import { logger } from '../lib/logger'
@@ -41,6 +42,7 @@ import {
   RefreshCw,
   LogOut,
   Ticket,
+  ArrowLeft,
 } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeToggle'
 
@@ -53,7 +55,7 @@ interface VerificationResult {
 }
 
 export default function PDV() {
-  const { signOut } = useAuth()
+  const { signOut, role } = useAuth()
   const [mode, setMode] = useState<'scanner' | 'search' | 'door'>('search')
   const [showScanner, setShowScanner] = useState(false)
   const [cpfSearch, setCpfSearch] = useState('')
@@ -223,6 +225,15 @@ export default function PDV() {
             </div>
           </div>
           <div className="flex items-center gap-1">
+            {/* Admins open the PDV from the panel and had no way back but the URL. */}
+            {role === 'admin' && (
+              <Button asChild variant="outline" size="sm" aria-label="Voltar ao painel" className="h-10 gap-1 px-2 sm:px-3">
+                <Link to="/admin">
+                  <ArrowLeft className="h-4 w-4" />
+                  <span className="hidden sm:inline">Voltar ao painel</span>
+                </Link>
+              </Button>
+            )}
             <ThemeToggle variant="icon" />
             <Button variant="ghost" size="icon" onClick={signOut} aria-label="Sair">
               <LogOut className="h-5 w-5" />
@@ -274,12 +285,13 @@ export default function PDV() {
                 <Input
                   type="text"
                   placeholder="Digite o CPF..."
+                  aria-label="CPF"
                   value={cpfSearch}
                   onChange={(e) => setCpfSearch(e.target.value)}
                   className="flex-1"
                   disabled={loading}
                 />
-                <Button type="submit" disabled={loading || !cpfSearch.trim()}>
+                <Button type="submit" disabled={loading || !cpfSearch.trim()} aria-label="Buscar">
                   {loading ? <Loading size="sm" /> : <Search className="h-4 w-4" />}
                 </Button>
               </form>

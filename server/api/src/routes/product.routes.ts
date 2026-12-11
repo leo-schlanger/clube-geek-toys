@@ -209,7 +209,8 @@ productRouter.get('/:slug', async (req, res, next) => {
 
 const categorySchema = z.object({
   name: z.string().min(1).max(120),
-  description: z.string().max(2000).optional(),
+  // The admin sends null for a cleared description; that used to 400 every edit.
+  description: z.string().max(2000).optional().nullable(),
   icon: z.string().max(40).optional().nullable(),
   active: z.boolean().optional(),
   sortOrder: z.number().int().optional(),

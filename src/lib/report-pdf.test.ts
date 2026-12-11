@@ -9,7 +9,7 @@
  *  3. The filename carries the period, so a folder of exports sorts by date.
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { formatRange, generateReportPDF, reportFilename, revenueTotals, toPdfText, unrealizedPdfBlock } from './report-pdf'
 import type { OverviewReport } from './reports'
 
@@ -269,4 +269,75 @@ describe('report totals and period', () => {
     expect(formatRange('month', '2026-10-01T03:00:00.000Z', '2026-11-01T03:00:00.000Z')).toBe('01/10/2026 a 31/10/2026')
     expect(formatRange('day', '2026-10-09T03:00:00.000Z', '2026-10-10T03:00:00.000Z')).toBe('09/10/2026')
   })
+})
+
+// 11/12/2026: "R$ 79,90nunca" (stale table) and the Result note running off the
+// page. Every text the report draws is measured: inside the margins and never
+// touching another text on the same line.
+describe('layout: nothing overlaps or leaves the page', () => {
+  const PAGE_RIGHT = 595.28 - 48
+
+  async function drawnTexts(report: OverviewReport) {
+    const { PDFPage } = await import('pdf-lib')
+    const drawn: { page: unknown; text: string; x: number; y: number; right: number }[] = []
+    const original = PDFPage.prototype.drawText
+    const spy = vi.spyOn(PDFPage.prototype, 'drawText').mockImplementation(function (
+      this: InstanceType<typeof PDFPage>,
+      text: string,
+      options = {}
+    ) {
+      const { x = 0, y = 0, size = 12, font } = options
+      const width = font ? font.widthOfTextAtSize(text, size) : 0
+      drawn.push({ page: this, text, x, y, right: x + width })
+      return original.call(this, text, options)
+    })
+    try {
+      await generateReportPDF(report)
+    } finally {
+      spy.mockRestore()
+    }
+    return drawn
+  }
+
+  const staleItems = [
+    { name: 'Chaveiro De Pelúcia Ateez Aniteez Edição Especial Com Nome Bem Comprido', stock: 1234, price: 79.9, lastSoldAt: null, listedAt: null },
+    { name: 'Photocard', stock: 3, price: 12345.67, lastSoldAt: '2026-06-01T12:00:00.000Z', listedAt: null },
+  ]
+  const variants: [string, Partial<OverviewReport>][] = [
+    ['parados + margem parcial', { stale: { days: 60, count: 25, units: 1237, shelfValue: 123456.78, items: staleItems } }],
+    [
+      'sem custo nenhum',
+      {
+        margin: { cogs: 0, grossProfit: 0, marginPct: 0, revenueWithCost: 0, revenueWithoutCost: 3480.5, costCoveragePct: 0, unitsWithoutCost: 96, inventoryValue: 0, productsWithoutCost: 210 },
+      },
+    ],
+    [
+      'eventos',
+      {
+        ticketsByEvent: [
+          { eventId: 'e1', title: 'Encontro K-pop com um título muito comprido para caber', startsAt: '2026-08-20T20:00:00.000Z', tickets: 1500, checkedIn: 1499, revenue: 123456.78 },
+        ] as OverviewReport['ticketsByEvent'],
+      },
+    ],
+  ]
+
+  for (const [name, overrides] of variants) {
+    it(`${name}: tudo dentro da margem e sem texto colado`, async () => {
+      const drawn = await drawnTexts(makeReport(overrides))
+      expect(drawn.length).toBeGreaterThan(20)
+      for (const t of drawn) {
+        expect(t.right, `"${t.text}" passa da margem`).toBeLessThanOrEqual(PAGE_RIGHT + 0.5)
+      }
+      for (let i = 0; i < drawn.length; i++) {
+        for (let j = i + 1; j < drawn.length; j++) {
+          const a = drawn[i]
+          const b = drawn[j]
+          // Same page and baseline within 3 pt = same line.
+          if (a.page !== b.page || Math.abs(a.y - b.y) > 3) continue
+          const [l, r] = a.x <= b.x ? [a, b] : [b, a]
+          expect(r.x - l.right, `"${l.text}" encosta em "${r.text}"`).toBeGreaterThanOrEqual(4)
+        }
+      }
+    })
+  }
 })

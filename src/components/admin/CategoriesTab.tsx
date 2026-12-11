@@ -226,12 +226,12 @@ export function CategoriesTab() {
 
   async function handleDelete(category: AdminCategory) {
     const ok = await confirm({
-      title: `Excluir "${category.name}"`,
+      title: `Desativar "${category.name}"`,
       description:
         category.productCount > 0
           ? `${category.productCount} produto(s) usam esta categoria. Ela sai da loja, mas os produtos continuam ligados a ela e voltam se você reativar.`
           : 'A categoria sai da loja. Dá para reativar depois.',
-      confirmText: 'Excluir',
+      confirmText: 'Desativar',
       variant: 'destructive',
     })
     if (!ok) return
@@ -239,10 +239,10 @@ export function CategoriesTab() {
     try {
       await deleteCategory(category.id)
       setCategories((prev) => prev.map((c) => (c.id === category.id ? { ...c, active: false } : c)))
-      toast.success('Categoria excluída')
+      toast.success('Categoria desativada')
     } catch (error) {
       reportAdminError('category.delete', error)
-      toast.error(errorMessage(error, 'Erro ao excluir a categoria'))
+      toast.error(errorMessage(error, 'Erro ao desativar a categoria'))
     }
   }
 
@@ -443,7 +443,8 @@ export function CategoriesTab() {
                             variant="ghost"
                             className="text-destructive"
                             onClick={() => handleDelete(category)}
-                            title="Excluir categoria"
+                            title="Desativar categoria"
+                            aria-label="Desativar categoria"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

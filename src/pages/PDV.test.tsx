@@ -1,15 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 
 // ---------------------------------------------------------------------------
 // Mocks — declared before importing the component
 // ---------------------------------------------------------------------------
 
 const mockSignOut = vi.fn()
+const auth = vi.hoisted(() => ({ role: 'seller' as string }))
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { id: 'u1', uid: 'u1', email: 'seller@test.com' },
+    role: auth.role,
     signOut: mockSignOut,
   }),
 }))
@@ -60,6 +63,7 @@ vi.mock('lucide-react', () => {
     User: icon,
     RefreshCw: icon,
     LogOut: icon,
+    ArrowLeft: icon,
     Percent: icon,
     Ticket: icon,
     CalendarDays: icon,
@@ -111,6 +115,14 @@ vi.mock('../lib/event-tickets', async (importOriginal) => ({
 // Import after all mocks
 import PDV from './PDV'
 
+function renderPDV() {
+  return render(
+    <MemoryRouter>
+      <PDV />
+    </MemoryRouter>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -138,6 +150,7 @@ const activeMember = {
 
 describe('PDV', () => {
   beforeEach(() => {
+    auth.role = 'seller'
     vi.clearAllMocks()
     mockGetMemberByCPF.mockResolvedValue(activeMember)
     mockIsMemberActive.mockReturnValue(true)
@@ -147,8 +160,24 @@ describe('PDV', () => {
 
   // ─── Header ────────────────────────────────────────────────
 
+  it('admin tem caminho de volta ao painel; vendedor não', () => {
+    auth.role = 'admin'
+    const { unmount } = renderPDV()
+    expect(screen.getByRole('link', { name: 'Voltar ao painel' })).toHaveAttribute('href', '/admin')
+    unmount()
+    auth.role = 'seller'
+    renderPDV()
+    expect(screen.queryByRole('link', { name: 'Voltar ao painel' })).not.toBeInTheDocument()
+  })
+
+  it('botão de busca do CPF tem nome acessível', () => {
+    renderPDV()
+    expect(screen.getByRole('button', { name: 'Buscar' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'CPF' })).toBeInTheDocument()
+  })
+
   it('renders the PDV header', () => {
-    render(<PDV />)
+    renderPDV()
     expect(screen.getByText('PDV - Clube GeekPop & Toys')).toBeInTheDocument()
     expect(screen.getByText('Verificação de membros e portaria')).toBeInTheDocument()
   })
@@ -156,25 +185,25 @@ describe('PDV', () => {
   // ─── Mode Toggle ──────────────────────────────────────────
 
   it('renders mode toggle buttons', () => {
-    render(<PDV />)
+    renderPDV()
     expect(screen.getByText('Buscar CPF')).toBeInTheDocument()
     expect(screen.getByText('Scanner QR')).toBeInTheDocument()
   })
 
   it('defaults to search mode', () => {
-    render(<PDV />)
+    renderPDV()
     expect(screen.getByText('Buscar por CPF')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Digite o CPF...')).toBeInTheDocument()
   })
 
   it('switches to scanner mode', () => {
-    render(<PDV />)
+    renderPDV()
     fireEvent.click(screen.getByText('Scanner QR'))
     expect(screen.getByTestId('qr-scanner')).toBeInTheDocument()
   })
 
   it('switches back from scanner to search mode', () => {
-    render(<PDV />)
+    renderPDV()
     fireEvent.click(screen.getByText('Scanner QR'))
     expect(screen.getByTestId('qr-scanner')).toBeInTheDocument()
 
@@ -186,7 +215,7 @@ describe('PDV', () => {
   // ─── CPF Search ───────────────────────────────────────────
 
   it('searches for member by CPF', async () => {
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -197,7 +226,7 @@ describe('PDV', () => {
   })
 
   it('shows member info after successful search', async () => {
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -209,7 +238,7 @@ describe('PDV', () => {
   })
 
   it('shows the 10% product discount for active member', async () => {
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -221,7 +250,7 @@ describe('PDV', () => {
   })
 
   it('shows the club plan badge for the member', async () => {
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -232,7 +261,7 @@ describe('PDV', () => {
   })
 
   it('refuses a mistyped CPF without asking the server', async () => {
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '11111111111')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -243,7 +272,7 @@ describe('PDV', () => {
 
   it('shows not found when CPF does not match', async () => {
     mockGetMemberByCPF.mockResolvedValue(null)
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '99999999999')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -261,7 +290,7 @@ describe('PDV', () => {
       expiryDate: '2020-01-01',
     })
 
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -279,7 +308,7 @@ describe('PDV', () => {
       expiryDate: '2020-01-01',
     })
 
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -293,7 +322,7 @@ describe('PDV', () => {
   // ─── Reset ────────────────────────────────────────────────
 
   it('resets verification with the "Nova Verificação" button', async () => {
-    render(<PDV />)
+    renderPDV()
 
     await userEvent.type(screen.getByPlaceholderText('Digite o CPF...'), '12345678901')
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
@@ -311,7 +340,7 @@ describe('PDV', () => {
   // ─── QR scan ──────────────────────────────────────────────
 
   it('processes QR code scan result', async () => {
-    render(<PDV />)
+    renderPDV()
 
     fireEvent.click(screen.getByText('Scanner QR'))
     fireEvent.click(screen.getByTestId('qr-scan-trigger'))
@@ -323,7 +352,7 @@ describe('PDV', () => {
 
   it('processes a URL QR and looks up the member by id', async () => {
     mockGetMemberById.mockResolvedValue(activeMember)
-    render(<PDV />)
+    renderPDV()
 
     fireEvent.click(screen.getByText('Scanner QR'))
     fireEvent.click(screen.getByTestId('qr-scan-url'))
@@ -340,7 +369,7 @@ describe('PDV', () => {
     scanUrl.value = url
     mockGetMemberById.mockResolvedValue(activeMember)
     mockVerifyMemberCard.mockResolvedValue(token ? { isCurrent: true, token } : { isCurrent: true })
-    render(<PDV />)
+    renderPDV()
     fireEvent.click(screen.getByText('Scanner QR'))
     fireEvent.click(screen.getByTestId('qr-scan-url'))
     await screen.findByText('EM DIA — pode aplicar o desconto!')
@@ -369,7 +398,7 @@ describe('PDV', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     cleanup()
     mockVerifyMemberCard.mockRejectedValue(new Error('429'))
-    render(<PDV />)
+    renderPDV()
     fireEvent.click(screen.getByText('Scanner QR'))
     fireEvent.click(screen.getByTestId('qr-scan-url'))
     await screen.findByText('EM DIA — pode aplicar o desconto!')
@@ -377,7 +406,7 @@ describe('PDV', () => {
   })
 
   it('warns on the old JSON QR, which has no token', async () => {
-    render(<PDV />)
+    renderPDV()
     fireEvent.click(screen.getByText('Scanner QR'))
     fireEvent.click(screen.getByTestId('qr-scan-trigger'))
     await screen.findByText('EM DIA — pode aplicar o desconto!')
@@ -385,7 +414,7 @@ describe('PDV', () => {
   })
 
   it('a CPF search is not a QR and shows no warning', async () => {
-    render(<PDV />)
+    renderPDV()
     fireEvent.change(screen.getByPlaceholderText('Digite o CPF...'), { target: { value: '12345678901' } })
     fireEvent.submit(screen.getByPlaceholderText('Digite o CPF...').closest('form')!)
     await screen.findByText('EM DIA — pode aplicar o desconto!')
@@ -423,7 +452,7 @@ describe('PDV — portaria', () => {
       eventTitle: 'Evento GeeKpop!',
     })
     const user = userEvent.setup()
-    render(<PDV />)
+    renderPDV()
 
     await user.click(screen.getByRole('button', { name: /Portaria/ }))
 
@@ -446,7 +475,7 @@ describe('PDV — portaria', () => {
       message: 'Este ingresso é de outro evento: Photocard Trading (20/09). Não vale para hoje.',
     })
     const user = userEvent.setup()
-    render(<PDV />)
+    renderPDV()
 
     await user.click(screen.getByRole('button', { name: /Portaria/ }))
     await user.type(await screen.findByLabelText('Código do ingresso'), 'T-1')
@@ -459,7 +488,7 @@ describe('PDV — portaria', () => {
   it('sem evento publicado, avisa em vez de mostrar números de um evento velho', async () => {
     door.getActiveEvent.mockResolvedValue({ ...EVENT, startsAt: '2020-01-01T14:00:00-03:00', endsAt: '2020-01-01T18:00:00-03:00' })
     const user = userEvent.setup()
-    render(<PDV />)
+    renderPDV()
 
     await user.click(screen.getByRole('button', { name: /Portaria/ }))
 

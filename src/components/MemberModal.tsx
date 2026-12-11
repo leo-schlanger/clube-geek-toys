@@ -356,9 +356,9 @@ export function MemberModal({ mode, member, onClose, onSuccess }: MemberModalPro
           <CardContent className="space-y-6">
             {/* Current status (view/edit only) */}
             {member && (
-              <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Badge variant="club" className="gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4 bg-muted rounded-lg">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge variant="club" className="gap-1 whitespace-nowrap">
                     <Star className="h-4 w-4 shrink-0" />
                     {PLANS[member.plan].name}
                   </Badge>
@@ -374,8 +374,8 @@ export function MemberModal({ mode, member, onClose, onSuccess }: MemberModalPro
                     {getStatusLabel(member.status)}
                   </Badge>
                 </div>
-                <div className="text-sm text-muted-foreground">
-                  <Calendar className="inline h-4 w-4" />
+                <div className="flex items-center gap-1 whitespace-nowrap text-sm text-muted-foreground">
+                  <Calendar className="h-4 w-4" />
                   Expira: {formatCivilDate(member.expiryDate)}
                 </div>
               </div>

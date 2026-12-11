@@ -262,6 +262,13 @@ describe('admin catalogue and categories', () => {
     svc.updateCategory.mockResolvedValue({ id: CAT, name: 'Música' });
     expect((await api.patch(`/categories/${CAT}`, { as: 'admin', body: { name: 'Música' } })).body.name).toBe('Música');
 
+    // Exact body the CategoriesTab sends when the description is empty.
+    const edit = { name: 'Música', description: null, icon: null, sortOrder: 0, parentId: null };
+    const res = await api.patch(`/categories/${CAT}`, { as: 'admin', body: edit });
+    expect(res.status).toBe(200);
+    expect(svc.updateCategory).toHaveBeenLastCalledWith(CAT, edit);
+    expect((await api.post('/categories', { as: 'admin', body: { name: 'K-pop', description: null } })).status).toBe(201);
+
     expect((await api.delete(`/categories/${CAT}`, { as: 'admin' })).status).toBe(204);
     expect(svc.deactivateCategory).toHaveBeenCalledWith(CAT);
   });

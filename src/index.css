@@ -415,6 +415,16 @@
     flex-shrink: 0;
   }
 
+  /* Touch target: native checkboxes rendered 13×13 (Membros) and 16–20 px
+     (Produtos) on the phone the shop team uses (qa 11/12/2026). 24 px floor;
+     a bigger utility still wins. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    flex-shrink: 0;
+  }
+
   body {
     @apply bg-background text-foreground font-body antialiased;
   }

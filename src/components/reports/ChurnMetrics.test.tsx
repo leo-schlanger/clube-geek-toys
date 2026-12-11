@@ -80,8 +80,12 @@ describe('ChurnMetrics', () => {
   it('shows health indicator based on average rate', () => {
     render(<ChurnMetrics data={sampleData} />)
 
-    // Average is 2.5, which falls in "Atenção Necessária" range (2-5)
+    // Average is 2.5, which falls in "Atenção necessária" range (2-5)
     expect(screen.getByText(/aten/i)).toBeInTheDocument()
+    // Last month (1.8%) is below the average: the card says so instead of
+    // contradicting the "Taxa Atual" next to it.
+    expect(screen.getByText(/último mês ficou abaixo da média/)).toBeInTheDocument()
+    expect(screen.getAllByText(/média do período/).length).toBeGreaterThan(0)
   })
 
   it('shows excellent health for low churn', () => {
@@ -101,6 +105,8 @@ describe('ChurnMetrics', () => {
     ]
     render(<ChurnMetrics data={highChurnData} />)
 
-    expect(screen.getByText(/urgentes/i)).toBeInTheDocument()
+    expect(screen.getByText(/churn alto/i)).toBeInTheDocument()
+    expect(screen.getByText(/está alta/)).toBeInTheDocument()
+    expect(screen.queryByText(/abaixo da média/)).not.toBeInTheDocument()
   })
 })

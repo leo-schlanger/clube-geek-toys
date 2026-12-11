@@ -109,6 +109,53 @@ const PERIOD_LABEL: Record<OverviewPeriod, string> = {
 /** Most sales listed in the PDF; the spreadsheet carries the full list. */
 export const PDF_LEDGER_LIMIT = 300
 
+const COLUMN_GAP = 12
+
+export interface TableColumn {
+  label: string
+  width: number
+  align?: 'right'
+}
+
+/**
+ * Where each column's text may go. Every column but the last keeps a gap on
+ * its right, so a right-aligned value never touches the next column's text
+ * ("R$ 79,90nunca", 11/12/2026).
+ */
+export function tableBoxes(columns: TableColumn[]): { x: number; width: number }[] {
+  let x = MARGIN
+  return columns.map((col, i) => {
+    const full = CONTENT_WIDTH * col.width
+    const box = { x, width: full - (i < columns.length - 1 ? COLUMN_GAP : 0) }
+    x += full
+    return box
+  })
+}
+
+/** Greedy word wrap on measured width; a word longer than the line is cut. */
+export function wrapText(text: string, measure: (t: string) => number, maxWidth: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word
+    if (measure(next) <= maxWidth) {
+      line = next
+      continue
+    }
+    if (line) lines.push(line)
+    let rest = word
+    while (measure(rest) > maxWidth && rest.length > 1) {
+      let cut = rest.length - 1
+      while (cut > 1 && measure(rest.slice(0, cut)) > maxWidth) cut--
+      lines.push(rest.slice(0, cut))
+      rest = rest.slice(cut)
+    }
+    line = rest
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
 /** Cursor-based layout: every writer moves `y` down and asks for a page break. */
 class Layout {
   private page: PDFPage
@@ -291,17 +338,16 @@ class Layout {
   }
 
   /** Column table for the sales list; long text is cut on width, not length. */
-  table(columns: { label: string; width: number; align?: 'right' }[], rows: string[][]) {
+  table(columns: TableColumn[], rows: string[][]) {
     const size = 8
+    const boxes = tableBoxes(columns)
     const head = () => {
-      let x = MARGIN
-      for (const col of columns) {
-        const w = CONTENT_WIDTH * col.width
+      columns.forEach((col, i) => {
+        const { x, width } = boxes[i]
         const label = toPdfText(col.label.toUpperCase())
-        const lx = col.align === 'right' ? x + w - this.bold.widthOfTextAtSize(label, 7) : x
+        const lx = col.align === 'right' ? x + width - this.bold.widthOfTextAtSize(label, 7) : x
         this.page.drawText(label, { x: lx, y: this.y, size: 7, font: this.bold, color: MUTED })
-        x += w
-      }
+      })
       this.y -= 13
     }
     this.ensure(30)
@@ -310,14 +356,12 @@ class Layout {
       const before = this.pages.length
       this.ensure(16)
       if (this.pages.length !== before) head()
-      let x = MARGIN
       columns.forEach((col, i) => {
-        const w = CONTENT_WIDTH * col.width
+        const { x, width } = boxes[i]
         let text = toPdfText(row[i] ?? '')
-        while (text.length > 2 && this.font.widthOfTextAtSize(text, size) > w - 6) text = `${text.slice(0, -2)}…`
-        const tx = col.align === 'right' ? x + w - this.font.widthOfTextAtSize(text, size) : x
+        while (text.length > 2 && this.font.widthOfTextAtSize(text, size) > width) text = `${text.slice(0, -2)}…`
+        const tx = col.align === 'right' ? x + width - this.font.widthOfTextAtSize(text, size) : x
         this.page.drawText(text, { x: tx, y: this.y, size, font: this.font, color: INK })
-        x += w
       })
       this.y -= 5
       this.page.drawLine({
@@ -331,10 +375,16 @@ class Layout {
     this.y -= 6
   }
 
+  /** Muted footnote, wrapped to the content width (long ones ran off the page). */
   note(text: string) {
-    this.ensure(24)
-    this.page.drawText(toPdfText(text), { x: MARGIN, y: this.y, size: 8.5, font: this.font, color: MUTED })
-    this.y -= 20
+    const size = 8.5
+    const lines = wrapText(toPdfText(text), (t) => this.font.widthOfTextAtSize(t, size), CONTENT_WIDTH)
+    this.ensure(12 * lines.length + 12)
+    for (const line of lines) {
+      this.page.drawText(line, { x: MARGIN, y: this.y, size, font: this.font, color: MUTED })
+      this.y -= 12
+    }
+    this.y -= 8
   }
 
   /** Page numbers last, when the total is finally known. */
