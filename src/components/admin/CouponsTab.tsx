@@ -18,6 +18,7 @@ import {
 import { errorMessage } from '../../lib/api-client'
 import { reportAdminError } from '../../lib/admin-errors'
 import { formatCurrency } from '../../lib/utils'
+import { parseMoneyInput } from '../../lib/money-input'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useIsMobile } from '../../hooks/useIsMobile'
 
@@ -110,6 +111,12 @@ export function CouponsTab() {
       toast.error('Informe um desconto entre 1% e 90%.')
       return
     }
+    // "50,90" used to reach the API as 5090 (number field dropped the comma).
+    const minSubtotal = parseMoneyInput(form.minSubtotal)
+    if (minSubtotal != null && (!Number.isFinite(minSubtotal) || minSubtotal < 0)) {
+      toast.error('Compra mínima inválida. Use, por exemplo, 50,90.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -123,7 +130,7 @@ export function CouponsTab() {
         endsAt: form.endsAt ? `${form.endsAt}T23:59:59.000Z` : null,
         maxUses: optionalNumber(form.maxUses),
         maxUsesPerCustomer: optionalNumber(form.maxUsesPerCustomer),
-        minSubtotal: optionalNumber(form.minSubtotal),
+        minSubtotal,
       })
       toast.success(`Cupom ${code} criado`)
       setForm(EMPTY_FORM)
@@ -150,12 +157,12 @@ export function CouponsTab() {
 
   async function handleDeactivate(coupon: Coupon) {
     const ok = await confirm({
-      title: `Remover o cupom ${coupon.code}`,
+      title: `Desativar o cupom ${coupon.code}`,
       description:
         coupon.usedCount > 0
           ? `Ele já foi usado ${coupon.usedCount} vez(es). O cupom sai de circulação, mas os pedidos que ele pagou continuam apontando para ele.`
           : 'O cupom sai de circulação. Dá para ligar de novo depois.',
-      confirmText: 'Remover',
+      confirmText: 'Desativar',
       variant: 'destructive',
     })
     if (!ok) return
@@ -163,11 +170,11 @@ export function CouponsTab() {
     setBusyId(coupon.id)
     try {
       await deactivateCoupon(coupon.id)
-      toast.success('Cupom removido')
+      toast.success('Cupom desativado')
       void fetchCoupons()
     } catch (error) {
       reportAdminError('coupon.deactivate', error)
-      toast.error(errorMessage(error, 'Erro ao remover o cupom'))
+      toast.error(errorMessage(error, 'Erro ao desativar o cupom'))
     }
     setBusyId(null)
   }
@@ -270,9 +277,7 @@ export function CouponsTab() {
               <Label htmlFor="coupon-min">Compra mínima (R$)</Label>
               <Input
                 id="coupon-min"
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
                 inputMode="decimal"
                 placeholder="sem mínimo"
                 value={form.minSubtotal}
@@ -359,7 +364,7 @@ export function CouponsTab() {
                           onClick={() => void handleDeactivate(c)}
                         >
                           <Trash2 className="h-4 w-4" />
-                          Remover
+                          Desativar
                         </Button>
                       )}
                     </div>
@@ -430,7 +435,8 @@ export function CouponsTab() {
                                 className="h-8 w-8 p-0 text-red-500 hover:bg-red-500/10 hover:text-red-600"
                                 disabled={busyId === c.id}
                                 onClick={() => void handleDeactivate(c)}
-                                title="Remover cupom"
+                                title="Desativar cupom"
+                                aria-label="Desativar cupom"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>

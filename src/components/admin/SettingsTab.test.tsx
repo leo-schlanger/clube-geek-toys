@@ -121,8 +121,8 @@ describe('SettingsTab', () => {
     await waitFor(() => {
       expect(screen.getByText('Backups')).toBeInTheDocument()
     })
-    expect(screen.getByText(/Backups automaticos diarios/)).toBeInTheDocument()
-    expect(screen.getByText(/Retencao: 7 dias/)).toBeInTheDocument()
+    expect(screen.getByText(/Backups automáticos diários às/)).toBeInTheDocument()
+    expect(screen.getByText(/Retenção: 7 dias/)).toBeInTheDocument()
   })
 
   it('renders info banner', async () => {
@@ -302,7 +302,7 @@ describe('SettingsTab', () => {
     expect(screen.getByLabelText('Texto do aviso')).toHaveValue('No site é 5% mais barato')
     expect(screen.getByRole('checkbox', { name: 'Promoção ligada' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Mandar e-mail' })).not.toBeChecked()
-    expect(screen.getByLabelText('Só mandar e-mail a partir de (R$)')).toHaveValue(50)
+    expect(screen.getByLabelText('Só mandar e-mail a partir de (R$)')).toHaveValue('50')
   })
 
   it('salva só a chave da promoção que mudou', async () => {
@@ -320,6 +320,23 @@ describe('SettingsTab', () => {
 
     await waitFor(() =>
       expect(mockUpdateSettings).toHaveBeenCalledWith({ 'shop.online_discount_percent': 8 })
+    )
+  })
+
+  // Desktop Chrome dropped the comma of a number field: "50,90" saved 5090.
+  it('valor mínimo do e-mail com vírgula grava 50,9 e não 5090', async () => {
+    const user = userEvent.setup()
+    mockGetSettings.mockResolvedValue(fakeSettings)
+    mockUpdateSettings.mockResolvedValue({ values: fakeSettings.values })
+    render(<SettingsTab />)
+
+    const min = await screen.findByLabelText('Só mandar e-mail a partir de (R$)')
+    await user.clear(min)
+    await user.type(min, '50,90')
+    expect(min).toHaveValue('50,90')
+    await user.click(screen.getByText('Salvar Configurações'))
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ 'notifications.admin_payment_min_amount': 50.9 })
     )
   })
 })

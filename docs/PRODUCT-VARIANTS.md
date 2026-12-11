@@ -97,6 +97,8 @@ Os originais guardados não são servidos: o nginx responde 404 em `/uploads/.or
 
 Desde 10/12/2026 o preço usa «Preço de cada» e «Preencher preço», no mesmo seletor «Aplicar em» (não há segundo combobox). Confirmar copia o texto digitado para as linhas (ex.: `19.90` continua `19.90`). Vazio, inválido, negativo ou acima de R$ 999.999,99 não abre o aviso. R$ 0,00 pode ser preenchido; no Salvar, produto ativo continua a exigir pelo menos uma variação acima de zero. A aba Estoque do painel não tem este atalho: lá cada campo grava na hora.
 
+**Preço da ficha com variações (11/12/2026)**: o Salvar regrava `products.price` com o menor preço das variações ativas (`replaceVariants`). Por isso, com variações, a aba Básico já não tem campo de preço: mostra «A partir de R$ X, o menor preço das variações» e o botão «Editar preço nas variações» (em vermelho quando todas estão a R$ 0,00). Antes de gerar as combinações o campo continua editável e semeia as linhas novas. Preço «de» e custo seguem na ficha (a variação sem valor próprio usa o do produto). Texto digitado em «Preço de cada» ou «Estoque de cada» que não foi aplicado (sem Preencher + Confirmar) bloqueia o Salvar com aviso. Sem variação, preço vazio também não salva (antes virava R$ 0,00).
+
 ## Editar produto no admin
 
 `GET /products/:id/edit` (admin) — **não** use o detalhe público por slug. Aquele filtra `active = TRUE` no produto e nas variações, então produto inativo abria sem variação alguma e o save seguinte apagava as variações inativas que não vieram no payload.

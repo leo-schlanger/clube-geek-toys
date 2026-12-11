@@ -20,10 +20,57 @@ import { ThemeToggle } from '../ThemeToggle'
 import { MelhorEnvioCard } from './MelhorEnvioCard'
 import { CLUB_PLAN, CURRENT_PAYMENT_TYPE, MEMBER_DISCOUNT_PERCENT, paymentTypeSuffix } from '../../types'
 import { formatCurrency } from '../../lib/utils'
+import { parseMoneyInput } from '../../lib/money-input'
 
 interface SettingsState {
   values: Record<string, unknown>
   catalogue: SettingDefinition[]
+}
+
+/**
+ * Money setting typed as text: a number field drops the comma in desktop
+ * Chrome, so "50,90" became 5090. Only a valid amount reaches the settings.
+ */
+function MoneySettingInput({
+  id,
+  value,
+  onChange,
+}: {
+  id: string
+  value: number
+  onChange: (n: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+  const [seen, setSeen] = useState(value)
+  // Follow outside changes (load, "Descartar") without fighting the typing;
+  // blank stands for 0 here, so clearing the field does not refill it.
+  if (value !== seen) {
+    setSeen(value)
+    if ((parseMoneyInput(text) ?? 0) !== value) setText(String(value))
+  }
+  const parsed = parseMoneyInput(text)
+  const invalid = parsed != null && !Number.isFinite(parsed)
+  return (
+    <>
+      <Input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        value={text}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => {
+          setText(e.target.value)
+          const n = parseMoneyInput(e.target.value)
+          if (n == null) onChange(0)
+          else if (Number.isFinite(n) && n >= 0) onChange(n)
+        }}
+        className="mt-1"
+      />
+      {invalid && (
+        <p className="mt-1 text-xs text-destructive">Valor inválido. Use, por exemplo, 50,90.</p>
+      )}
+    </>
+  )
 }
 
 export function SettingsTab() {
@@ -317,16 +364,10 @@ export function SettingsTab() {
             <Label className="text-xs" htmlFor="notify-min">
               Só mandar e-mail a partir de (R$)
             </Label>
-            <Input
+            <MoneySettingInput
               id="notify-min"
-              type="number"
-              min={0}
-              step="0.01"
               value={num('notifications.admin_payment_min_amount')}
-              onChange={(e) =>
-                setValue('notifications.admin_payment_min_amount', parseFloat(e.target.value) || 0)
-              }
-              className="mt-1"
+              onChange={(n) => setValue('notifications.admin_payment_min_amount', n)}
             />
             <p className="mt-1 text-xs text-muted-foreground">0 = todo pagamento manda e-mail.</p>
           </div>
@@ -360,8 +401,8 @@ export function SettingsTab() {
         </CardHeader>
         <CardContent>
           <ul className="space-y-1 text-sm text-muted-foreground">
-            <li>Backups automaticos diarios as 03:00 (BRT)</li>
-            <li>Retencao: 7 dias</li>
+            <li>Backups automáticos diários às 03:00 (BRT)</li>
+            <li>Retenção: 7 dias</li>
             <li>Local: <code className="text-xs bg-muted px-1 py-0.5 rounded">/opt/clube-geek-toys/backups/</code></li>
           </ul>
         </CardContent>

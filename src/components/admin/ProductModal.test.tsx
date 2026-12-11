@@ -299,7 +299,7 @@ describe('ProductModal — rascunho pendente no Salvar', () => {
   it('refuses to publish a product without a price', async () => {
     renderModal(semVariacao)
 
-    fireEvent.change(screen.getByPlaceholderText(/Ex\.: 7500 ou 149\.90/i), {
+    fireEvent.change(screen.getByPlaceholderText(/Ex\.: 7500 ou 149,90/i), {
       target: { value: '0' },
     })
     fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
@@ -313,7 +313,7 @@ describe('ProductModal — rascunho pendente no Salvar', () => {
   it('accepts R$ 0,00 on an inactive product', async () => {
     renderModal({ ...semVariacao, active: false })
 
-    fireEvent.change(screen.getByPlaceholderText(/Ex\.: 7500 ou 149\.90/i), {
+    fireEvent.change(screen.getByPlaceholderText(/Ex\.: 7500 ou 149,90/i), {
       target: { value: '0' },
     })
     fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
@@ -665,7 +665,7 @@ describe('ProductModal — estoque com variação', () => {
     const user = userEvent.setup()
     renderEdit()
     await user.click(screen.getByRole('tab', { name: /Variações/ }))
-    const preco = screen.getByRole('spinbutton', { name: 'Preço Rosa' })
+    const preco = screen.getByRole('textbox', { name: 'Preço Rosa' })
     await user.clear(preco)
     expect(preco).toHaveDisplayValue('')
     await user.type(preco, '75.5')
@@ -807,7 +807,7 @@ describe('ProductModal — estoque com variação', () => {
     expect(screen.getByText('Mesmo estoque ou preço em várias variações')).toBeInTheDocument()
     expect(screen.getAllByRole('combobox', { name: 'Aplicar em' })).toHaveLength(1)
 
-    await user.type(screen.getByRole('spinbutton', { name: 'Preço de cada variação' }), '19.90')
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '19.90')
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
 
     const aviso = screen.getByRole('alert')
@@ -815,13 +815,13 @@ describe('ProductModal — estoque com variação', () => {
     expect(aviso).toHaveTextContent('Só grava quando você clicar em Salvar')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     // Text stays on the row; nothing is written before Confirmar.
-    expect(screen.getByRole('spinbutton', { name: 'Preço Rosa' })).toHaveDisplayValue('80')
+    expect(screen.getByRole('textbox', { name: 'Preço Rosa' })).toHaveDisplayValue('80')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Preto' })).toHaveDisplayValue('2')
 
     await user.click(screen.getByRole('button', { name: 'Confirmar' }))
-    expect(screen.getByRole('spinbutton', { name: 'Preço Rosa' })).toHaveDisplayValue('19.90')
-    expect(screen.getByRole('spinbutton', { name: 'Preço Preto' })).toHaveDisplayValue('19.90')
+    expect(screen.getByRole('textbox', { name: 'Preço Rosa' })).toHaveDisplayValue('19.90')
+    expect(screen.getByRole('textbox', { name: 'Preço Preto' })).toHaveDisplayValue('19.90')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Preto' })).toHaveDisplayValue('2')
     expect(screen.queryByRole('alert')).toBeNull()
@@ -863,7 +863,7 @@ describe('ProductModal — estoque com variação', () => {
     await user.click(screen.getByRole('tab', { name: /Variações/ }))
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Aplicar em' }), 'Só Cor: Rosa (2)')
-    await user.type(screen.getByRole('spinbutton', { name: 'Preço de cada variação' }), '19.90')
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '19.90')
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
     expect(screen.getByRole('alert')).toHaveTextContent(
       '2 variação(ões) para R$ 19,90 cada (Rosa / P, Rosa / M)'
@@ -871,7 +871,7 @@ describe('ProductModal — estoque com variação', () => {
     await user.click(screen.getByRole('button', { name: 'Confirmar' }))
 
     const precos = ['Rosa / P', 'Rosa / M', 'Preto / P', 'Preto / M'].map(
-      (n) => (screen.getByRole('spinbutton', { name: `Preço ${n}` }) as HTMLInputElement).value
+      (n) => (screen.getByRole('textbox', { name: `Preço ${n}` }) as HTMLInputElement).value
     )
     const estoques = ['Rosa / P', 'Rosa / M', 'Preto / P', 'Preto / M'].map(
       (n) => (screen.getByRole('spinbutton', { name: `Estoque ${n}` }) as HTMLInputElement).value
@@ -886,12 +886,12 @@ describe('ProductModal — estoque com variação', () => {
     renderEdit()
     await user.click(screen.getByRole('tab', { name: /Variações/ }))
 
-    await user.type(screen.getByRole('spinbutton', { name: 'Preço de cada variação' }), '0')
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '0')
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
     expect(screen.getByRole('alert')).toHaveTextContent('para R$ 0,00 cada (Rosa, Preto)')
     await user.click(screen.getByRole('button', { name: 'Confirmar' }))
-    expect(screen.getByRole('spinbutton', { name: 'Preço Rosa' })).toHaveDisplayValue('0')
-    expect(screen.getByRole('spinbutton', { name: 'Preço Preto' })).toHaveDisplayValue('0')
+    expect(screen.getByRole('textbox', { name: 'Preço Rosa' })).toHaveDisplayValue('0')
+    expect(screen.getByRole('textbox', { name: 'Preço Preto' })).toHaveDisplayValue('0')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
     expect(mockedReplace).not.toHaveBeenCalled()
     expect(mockedUpdate).not.toHaveBeenCalled()
@@ -901,7 +901,7 @@ describe('ProductModal — estoque com variação', () => {
     const user = userEvent.setup()
     renderEdit()
     await user.click(screen.getByRole('tab', { name: /Variações/ }))
-    const preco = screen.getByRole('spinbutton', { name: 'Preço de cada variação' })
+    const preco = screen.getByRole('textbox', { name: 'Preço de cada variação' })
 
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
     expect(toast.error).toHaveBeenCalledWith('Digite o preço (de 0 a 999.999,99).')
@@ -918,8 +918,8 @@ describe('ProductModal — estoque com variação', () => {
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
     await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('spinbutton', { name: 'Preço Rosa' })).toHaveDisplayValue('80')
-    expect(screen.getByRole('spinbutton', { name: 'Preço Preto' })).toHaveDisplayValue('85')
+    expect(screen.getByRole('textbox', { name: 'Preço Rosa' })).toHaveDisplayValue('80')
+    expect(screen.getByRole('textbox', { name: 'Preço Preto' })).toHaveDisplayValue('85')
   })
 
   it('preencher preço não altera o estoque e o fluxo do estoque continua com um só aviso', async () => {
@@ -932,14 +932,14 @@ describe('ProductModal — estoque com variação', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.getByRole('alert')).toHaveTextContent('Vai trocar o estoque de 2 variação(ões) para 3 cada')
 
-    await user.type(screen.getByRole('spinbutton', { name: 'Preço de cada variação' }), '19.90')
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '19.90')
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.getByRole('alert')).toHaveTextContent('Vai trocar o preço de')
     expect(screen.getByRole('alert')).not.toHaveTextContent('estoque')
 
     await user.click(screen.getByRole('button', { name: 'Confirmar' }))
-    expect(screen.getByRole('spinbutton', { name: 'Preço Rosa' })).toHaveDisplayValue('19.90')
+    expect(screen.getByRole('textbox', { name: 'Preço Rosa' })).toHaveDisplayValue('19.90')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Preto' })).toHaveDisplayValue('2')
     expect(mockedReplace).not.toHaveBeenCalled()
@@ -950,7 +950,7 @@ describe('ProductModal — estoque com variação', () => {
     renderEdit()
     await user.click(screen.getByRole('tab', { name: /Variações/ }))
     const estoque = screen.getByRole('spinbutton', { name: 'Estoque de cada variação' })
-    const preco = screen.getByRole('spinbutton', { name: 'Preço de cada variação' })
+    const preco = screen.getByRole('textbox', { name: 'Preço de cada variação' })
 
     await user.type(preco, '10')
     await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
@@ -970,7 +970,7 @@ describe('ProductModal — estoque com variação', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('preço')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Aplicar em' }), 'Só Cor: Rosa (1)')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('spinbutton', { name: 'Preço Rosa' })).toHaveDisplayValue('80')
+    expect(screen.getByRole('textbox', { name: 'Preço Rosa' })).toHaveDisplayValue('80')
     expect(screen.getByRole('spinbutton', { name: 'Estoque Rosa' })).toHaveDisplayValue('4')
   })
 
@@ -1144,5 +1144,261 @@ describe('ProductModal — falhas e fechamento', () => {
     expect(confirmSpy).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
     confirmSpy.mockRestore()
+  })
+})
+
+/**
+ * 10/12/2026: the product price typed in the Basics tab of a product with
+ * variations was saved by the PATCH and then replaced by the server with the
+ * lowest SKU price (`replaceVariants`). With every SKU at 0 it stayed R$ 0,00.
+ */
+describe('ProductModal — preço com e sem variação', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedUpdate.mockResolvedValue(product)
+    mockedReplace.mockResolvedValue(product)
+  })
+
+  function renderEdit(p: Product) {
+    render(
+      <ProductModal
+        mode="edit"
+        product={p}
+        categories={categories}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    )
+  }
+
+  const zerado: Product = {
+    ...product,
+    price: 0,
+    active: false,
+    variants: product.variants!.map((v) => ({ ...v, price: 0, stock: 0 })),
+  }
+
+  it('com variações a R$ 0,00 (caso da Laura) a ficha não tem campo de preço e manda para a aba Variações', () => {
+    renderEdit(zerado)
+
+    expect(document.querySelector('#product-price')).toBeNull()
+    expect(screen.getByTestId('product-price-from')).toHaveTextContent('A partir de R$ 0,00')
+    expect(screen.getByText(/As variações estão sem preço/)).toBeInTheDocument()
+    // Compare-at and cost fall back to the parent on the SKUs: still editable.
+    expect(screen.getByLabelText('Preço "de" (opcional)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Custo (opcional)')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar preço nas variações' }))
+    expect(screen.getByRole('tab', { name: /Variações/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('preço preenchido em lote chega às variações e o produto grava o menor preço', async () => {
+    const user = userEvent.setup()
+    renderEdit(zerado)
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '29.90')
+    await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await user.click(screen.getByRole('tab', { name: /Básico/ }))
+    expect(screen.getByTestId('product-price-from')).toHaveTextContent('A partir de R$ 29,90')
+
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    expect((mockedUpdate.mock.calls[0][1] as { price: number }).price).toBe(29.9)
+    const rows = mockedReplace.mock.calls[0][2] as { price: number }[]
+    expect(rows.map((r) => r.price)).toEqual([29.9, 29.9])
+  })
+
+  // Family: every bulk field typed but not applied (price and stock), with and
+  // without the confirmation open, must stop the save instead of writing the
+  // rows unchanged.
+  for (const kind of ['preço', 'estoque'] as const) {
+    for (const step of ['só digitado', 'aviso aberto', 'cancelado'] as const) {
+      it(`${kind} em lote ${step} e não confirmado: Salvar avisa e não grava`, async () => {
+        const user = userEvent.setup()
+        renderEdit(zerado)
+        await user.click(screen.getByRole('tab', { name: /Variações/ }))
+        const field = kind === 'preço' ? 'Preço de cada variação' : 'Estoque de cada variação'
+        const button = kind === 'preço' ? 'Preencher preço' : 'Preencher'
+        await user.type(screen.getByRole(kind === 'preço' ? 'textbox' : 'spinbutton', { name: field }), '30')
+        if (step !== 'só digitado') await user.click(screen.getByRole('button', { name: button }))
+        if (step === 'cancelado') {
+          await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Cancelar' }))
+        }
+        await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalled())
+        expect(String(vi.mocked(toast.error).mock.calls.at(-1)?.[0])).toContain(
+          kind === 'preço' ? 'o preço "30" em "Preço de cada"' : 'o estoque "30" em "Estoque de cada"'
+        )
+        expect(mockedUpdate).not.toHaveBeenCalled()
+        expect(mockedReplace).not.toHaveBeenCalled()
+      })
+    }
+  }
+
+  it('lote confirmado e depois uma linha editada à mão grava a linha editada', async () => {
+    const user = userEvent.setup()
+    renderEdit(zerado)
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '30')
+    await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+    const preto = screen.getByRole('textbox', { name: 'Preço Preto' })
+    await user.clear(preto)
+    await user.type(preto, '35')
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    expect((mockedReplace.mock.calls[0][2] as { price: number }[]).map((r) => r.price)).toEqual([30, 35])
+    expect((mockedUpdate.mock.calls[0][1] as { price: number }).price).toBe(30)
+  })
+
+  it('o preço do produto ignora variação desativada (mesma regra do servidor)', async () => {
+    renderEdit({
+      ...product,
+      variants: [
+        { ...product.variants![0], price: 10, active: false },
+        { ...product.variants![1], price: 50 },
+      ],
+    })
+    expect(screen.getByTestId('product-price-from')).toHaveTextContent('A partir de R$ 50,00')
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    expect((mockedUpdate.mock.calls[0][1] as { price: number }).price).toBe(50)
+  })
+
+  it('preço "de" e custo da ficha seguem no PATCH de um produto com variação', async () => {
+    renderEdit(zerado)
+    fireEvent.change(screen.getByLabelText('Preço "de" (opcional)'), { target: { value: '49.90' } })
+    fireEvent.change(screen.getByLabelText('Custo (opcional)'), { target: { value: '12.5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    expect(mockedUpdate.mock.calls[0][1]).toMatchObject({ compareAtPrice: 49.9, costPrice: 12.5 })
+  })
+
+  const semVariacao: Product = { ...product, hasVariants: false, variantAxes: [], variants: [], active: false }
+
+  for (const [typed, expected] of [
+    ['29.90', 29.9],
+    ['0', 0],
+    ['7500', 7500],
+  ] as const) {
+    it(`sem variação, o preço digitado "${typed}" é o que vai no PATCH`, async () => {
+      renderEdit(semVariacao)
+      fireEvent.change(screen.getByLabelText('Preço (R$)'), { target: { value: typed } })
+      fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+      await waitFor(() => expect(mockedUpdate).toHaveBeenCalled())
+      expect((mockedUpdate.mock.calls[0][1] as { price: number }).price).toBe(expected)
+      expect(mockedReplace).not.toHaveBeenCalled()
+    })
+  }
+
+  it('sem variação, preço vazio não salva como R$ 0,00: avisa e não grava', async () => {
+    const user = userEvent.setup()
+    renderEdit(semVariacao)
+    await user.clear(screen.getByLabelText('Preço (R$)'))
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Digite o preço (0 deixa o produto como rascunho, sem vender).')
+    )
+    expect(mockedUpdate).not.toHaveBeenCalled()
+  })
+
+  it('o preço digitado antes de gerar as combinações semeia as variações e vira só leitura', async () => {
+    renderEdit({ ...semVariacao, price: 0 })
+    fireEvent.change(screen.getByLabelText('Preço (R$)'), { target: { value: '19.90' } })
+    fireEvent.click(screen.getByLabelText(/Ativar variações/i))
+    // No SKU yet: the field stays typeable so it can seed them.
+    expect(screen.getByLabelText('Preço (R$)')).toHaveValue('19.90')
+    fireEvent.change(screen.getByPlaceholderText('Ex.: Rosa'), { target: { value: 'Rosa' } })
+    fireEvent.click(screen.getByRole('button', { name: /Gerar combinações/i }))
+    fireEvent.click(screen.getByRole('tab', { name: /Básico/ }))
+    expect(document.querySelector('#product-price')).toBeNull()
+    expect(screen.getByTestId('product-price-from')).toHaveTextContent('A partir de R$ 19,90')
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    expect((mockedUpdate.mock.calls[0][1] as { price: number }).price).toBe(19.9)
+    expect((mockedReplace.mock.calls[0][2] as { price: number }[]).map((r) => r.price)).toEqual([19.9])
+  })
+
+  // 11/12/2026: number fields dropped the comma in desktop Chrome ("29,90" →
+  // 2990). Every money field of the product form, typed the pt-BR way.
+  it('vírgula em todos os campos de dinheiro: ficha sem variação', async () => {
+    const user = userEvent.setup()
+    renderEdit(semVariacao)
+    for (const [label, typed] of [
+      ['Preço (R$)', '29,90'],
+      ['Preço "de" (opcional)', '1.234,50'],
+      ['Custo (opcional)', '12,5'],
+    ] as const) {
+      const input = screen.getByLabelText(label)
+      await user.clear(input)
+      await user.type(input, typed)
+      expect(input).toHaveValue(typed)
+    }
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalled())
+    expect(mockedUpdate.mock.calls[0][1]).toMatchObject({
+      price: 29.9,
+      compareAtPrice: 1234.5,
+      costPrice: 12.5,
+    })
+  })
+
+  it('vírgula nas medidas da embalagem: "16,5" cm não vira 165', async () => {
+    const user = userEvent.setup()
+    renderEdit(semVariacao)
+    for (const [label, typed] of [
+      ['Comp. (cm)', '16,5'],
+      ['Larg. (cm)', '11.5'],
+      ['Alt. (cm)', '6'],
+    ] as const) {
+      const input = screen.getByLabelText(label)
+      await user.clear(input)
+      await user.type(input, typed)
+    }
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalled())
+    expect(mockedUpdate.mock.calls[0][1]).toMatchObject({ lengthCm: 16.5, widthCm: 11.5, heightCm: 6 })
+  })
+
+  it('medida inválida não salva', async () => {
+    const user = userEvent.setup()
+    renderEdit(semVariacao)
+    const input = screen.getByLabelText('Comp. (cm)')
+    await user.clear(input)
+    await user.type(input, '16,5cm')
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Medida inválida')))
+    expect(mockedUpdate).not.toHaveBeenCalled()
+  })
+
+  it('vírgula no preço da linha e no preço em lote das variações', async () => {
+    const user = userEvent.setup()
+    renderEdit(zerado)
+    await user.click(screen.getByRole('tab', { name: /Variações/ }))
+    await user.type(screen.getByRole('textbox', { name: 'Preço de cada variação' }), '19,90')
+    await user.click(screen.getByRole('button', { name: 'Preencher preço' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('R$ 19,90 cada')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+    const preto = screen.getByRole('textbox', { name: 'Preço Preto' })
+    await user.clear(preto)
+    await user.type(preto, '24,5')
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    expect((mockedReplace.mock.calls[0][2] as { price: number }[]).map((r) => r.price)).toEqual([19.9, 24.5])
+    expect((mockedUpdate.mock.calls[0][1] as { price: number }).price).toBe(19.9)
+  })
+
+  it('preço com texto inválido não salva', async () => {
+    const user = userEvent.setup()
+    renderEdit(semVariacao)
+    const input = screen.getByLabelText('Preço (R$)')
+    await user.clear(input)
+    await user.type(input, '29,9,0')
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(String(vi.mocked(toast.error).mock.calls.at(-1)?.[0])).toContain('Preço inválido')
+    expect(mockedUpdate).not.toHaveBeenCalled()
   })
 })

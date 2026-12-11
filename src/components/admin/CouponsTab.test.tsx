@@ -87,6 +87,36 @@ describe('CouponsTab', () => {
     expect(mocks.createCoupon).not.toHaveBeenCalled()
   })
 
+  // Tablet/phone keyboards type a comma; the old number field dropped it and
+  // "50,90" became a R$ 5.090 minimum (11/12/2026).
+  for (const [typed, expected] of [
+    ['50,90', 50.9],
+    ['50.90', 50.9],
+    ['1.234,56', 1234.56],
+    ['100', 100],
+  ] as const) {
+    it(`compra mínima "${typed}" vai como ${expected}`, async () => {
+      mocks.createCoupon.mockResolvedValue(coupon())
+      await renderTab()
+      fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'NATAL' } })
+      fireEvent.change(screen.getByLabelText('Desconto (%)'), { target: { value: '10' } })
+      fireEvent.change(screen.getByLabelText('Compra mínima (R$)'), { target: { value: typed } })
+      fireEvent.click(screen.getByRole('button', { name: /Criar cupom/ }))
+      await waitFor(() => expect(mocks.createCoupon).toHaveBeenCalled())
+      expect(mocks.createCoupon.mock.calls[0][0]).toMatchObject({ minSubtotal: expected })
+    })
+  }
+
+  it('compra mínima inválida avisa em vez de criar o cupom sem mínimo', async () => {
+    await renderTab()
+    fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'NATAL' } })
+    fireEvent.change(screen.getByLabelText('Desconto (%)'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('Compra mínima (R$)'), { target: { value: '50,9,0' } })
+    fireEvent.click(screen.getByRole('button', { name: /Criar cupom/ }))
+    expect(mocks.toastError).toHaveBeenCalledWith('Compra mínima inválida. Use, por exemplo, 50,90.')
+    expect(mocks.createCoupon).not.toHaveBeenCalled()
+  })
+
   it('shows the server error when creation fails', async () => {
     mocks.createCoupon.mockRejectedValue(new Error('Código já existe'))
     await renderTab()
@@ -120,7 +150,7 @@ describe('CouponsTab', () => {
     fireEvent.click(screen.getByTitle('Desligar cupom'))
     await waitFor(() => expect(mocks.updateCoupon).toHaveBeenCalledWith('c1', { active: false }))
 
-    fireEvent.click(screen.getByTitle('Remover cupom'))
+    fireEvent.click(screen.getByTitle('Desativar cupom'))
     await waitFor(() => expect(mocks.deactivateCoupon).toHaveBeenCalledWith('c1'))
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('3 vez(es)') }))
   })
@@ -129,7 +159,7 @@ describe('CouponsTab', () => {
     mocks.confirm.mockResolvedValueOnce(false)
     await renderTab([coupon()])
     await screen.findByText('VERAO20')
-    fireEvent.click(screen.getByTitle('Remover cupom'))
+    fireEvent.click(screen.getByTitle('Desativar cupom'))
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
     expect(mocks.deactivateCoupon).not.toHaveBeenCalled()
   })

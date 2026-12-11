@@ -54,6 +54,7 @@ import {
 } from "../../lib/category-icons";
 import { ImageCropDialog } from "./ImageCropDialog";
 import { cn, formatCurrency } from "../../lib/utils";
+import { moneyOrNaN, parseMoneyInput } from "../../lib/money-input";
 import { toast } from "sonner";
 import {
   X,
@@ -87,6 +88,21 @@ type TabId = (typeof TABS)[number]["id"];
 
 function isBlank(v: number | string | null | undefined): boolean {
   return v == null || String(v).trim() === "";
+}
+
+/**
+ * What the server writes as the product price once the SKUs are saved: the
+ * lowest active variant price (`replaceVariants`). Null when no row has a
+ * valid price yet.
+ */
+export function variantPriceFrom(
+  rows: { price: number | string; active?: boolean }[],
+): number | null {
+  const valid = (r: { price: number | string }) =>
+    Number.isFinite(moneyOrNaN(r.price)) && moneyOrNaN(r.price) >= 0;
+  const active = rows.filter((r) => r.active !== false && valid(r));
+  const pool = active.length ? active : rows.filter(valid);
+  return pool.length ? Math.min(...pool.map((r) => moneyOrNaN(r.price))) : null;
 }
 
 interface ProductModalProps {
@@ -325,7 +341,7 @@ export function ProductModal({
       name,
       options,
       sku: "",
-      price: Number(form.price) || 0,
+      price: moneyOrNaN(form.price) || 0,
       compareAtPrice: null,
       // Never seed from form.stock: with variations it is the saved sum, and
       // copying it into every new SKU multiplied the count (15 x 15 = 225).
@@ -1135,17 +1151,25 @@ export function ProductModal({
     if (name.length < 2) {
       return fail("basico", "Informe o nome do produto");
     }
-    const price = Number(form.price);
-    if (!Number.isFinite(price) || price < 0 || price > MAX_PRODUCT_PRICE) {
+    // With variations the price lives on each SKU (checked further down).
+    // Blank is not zero: an emptied field used to save R$ 0,00 silently.
+    let price = moneyOrNaN(form.price);
+    if (
+      !hasVariants &&
+      (isBlank(form.price) ||
+        !Number.isFinite(price) ||
+        price < 0 ||
+        price > MAX_PRODUCT_PRICE)
+    ) {
       return fail(
         "basico",
-        `Preço inválido (use 0 a ${MAX_PRODUCT_PRICE.toLocaleString("pt-BR", { minimumFractionDigits: 2 })})`,
+        isBlank(form.price)
+          ? "Digite o preço (0 deixa o produto como rascunho, sem vender)."
+          : `Preço inválido (use 0 a ${MAX_PRODUCT_PRICE.toLocaleString("pt-BR", { minimumFractionDigits: 2 })})`,
       );
     }
 
-    const compareAtPrice = form.compareAtPrice.trim()
-      ? Number(form.compareAtPrice)
-      : null;
+    const compareAtPrice = parseMoneyInput(form.compareAtPrice);
     if (
       compareAtPrice != null &&
       (!Number.isFinite(compareAtPrice) ||
@@ -1160,7 +1184,7 @@ export function ProductModal({
 
     // Empty stays null, not zero: "I don't know the cost" and "the cost is
     // zero" are different things and the report treats each on its own terms.
-    const costPrice = form.costPrice.trim() ? Number(form.costPrice) : null;
+    const costPrice = parseMoneyInput(form.costPrice);
     if (
       costPrice != null &&
       (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > MAX_PRODUCT_PRICE)
@@ -1186,11 +1210,19 @@ export function ProductModal({
     }
 
     const weightG = form.weightG.trim() ? Number(form.weightG) : null;
-    const heightCm = form.heightCm.trim() ? Number(form.heightCm) : null;
-    const widthCm = form.widthCm.trim() ? Number(form.widthCm) : null;
-    const lengthCm = form.lengthCm.trim() ? Number(form.lengthCm) : null;
+    // Same comma problem as the prices: "16,5" cm used to become 165.
+    const heightCm = parseMoneyInput(form.heightCm);
+    const widthCm = parseMoneyInput(form.widthCm);
+    const lengthCm = parseMoneyInput(form.lengthCm);
     if (weightG != null && (!Number.isInteger(weightG) || weightG <= 0)) {
       return fail("envio", "Peso (g) inválido");
+    }
+    if (
+      [heightCm, widthCm, lengthCm].some(
+        (d) => d != null && (!Number.isFinite(d) || d <= 0),
+      )
+    ) {
+      return fail("envio", "Medida inválida. Use centímetros, por exemplo 16,5.");
     }
 
     const wholesaleMinQty = form.wholesaleMinQty.trim()
@@ -1249,7 +1281,7 @@ export function ProductModal({
     }
 
     const badVariant = rows.find((r) => {
-      const p = Number(r.price);
+      const p = moneyOrNaN(r.price);
       return (
         isBlank(r.price) || !Number.isFinite(p) || p < 0 || p > MAX_PRODUCT_PRICE
       );
@@ -1271,6 +1303,29 @@ export function ProductModal({
       );
     }
 
+    // A value typed in the bulk fill but never applied does nothing on Save;
+    // say so instead of saving the rows as they are.
+    if (hasVariants && rows.length > 1) {
+      const unapplied =
+        !isBlank(bulkPrice) && bulkPrice !== bulkApplied.current.price
+          ? `o preço "${bulkPrice.trim()}" em "Preço de cada"`
+          : !isBlank(bulkStock) && bulkStock !== bulkApplied.current.stock
+            ? `o estoque "${bulkStock.trim()}" em "Estoque de cada"`
+            : null;
+      if (unapplied) {
+        return fail(
+          "variacoes",
+          `Você digitou ${unapplied}, mas ele ainda não foi aplicado nas variações. Clique em Preencher e Confirmar, ou apague o campo.`,
+        );
+      }
+    }
+
+    // The server overwrites the product price with the lowest variant price;
+    // send that same number so both writes agree.
+    if (hasVariants) {
+      price = variantPriceFrom(rows) ?? 0;
+    }
+
     /**
      * A product on sale at R$ 0,00 cannot be sold, and nothing said so.
      *
@@ -1283,7 +1338,7 @@ export function ProductModal({
      */
     if (form.active) {
       const sellable = hasVariants
-        ? rows.some((r) => Number(r.price) > 0)
+        ? rows.some((r) => moneyOrNaN(r.price) > 0)
         : price > 0;
       if (!sellable) {
         return fail(
@@ -1364,7 +1419,7 @@ export function ProductModal({
       // Variant photos still held as File objects (create mode).
       const rowsWithImages = rows.map((r, i) => ({
         ...r,
-        price: Number(r.price),
+        price: moneyOrNaN(r.price),
         stock: Number(r.stock) || 0,
         images: [...(variantImages[i] ?? [])],
         sortOrder: i,
@@ -1443,6 +1498,8 @@ export function ProductModal({
   const [bulkPrice, setBulkPrice] = useState("");
   const [bulkScope, setBulkScope] = useState("");
   const [bulkPending, setBulkPending] = useState<BulkPending | null>(null);
+  // Last value each bulk field put into the rows (Save checks for leftovers).
+  const bulkApplied = useRef({ stock: "", price: "" });
 
   const bulkScopes: { key: string; label: string; count: number }[] = [];
   {
@@ -1487,7 +1544,7 @@ export function ProductModal({
 
   function askBulkPrice() {
     const raw = bulkPrice.trim();
-    const n = Number(raw);
+    const n = moneyOrNaN(raw);
     if (raw === "" || !Number.isFinite(n) || n < 0 || n > MAX_PRODUCT_PRICE) {
       toast.error(
         `Digite o preço (de 0 a ${MAX_PRODUCT_PRICE.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}).`,
@@ -1529,6 +1586,7 @@ export function ProductModal({
     setVariantRows((rows) =>
       rows.map((r) => (names.has(r.name) ? { ...r, stock: pending.value } : r)),
     );
+    bulkApplied.current.stock = bulkStock;
     toast.success(
       `Estoque ${pending.value} preenchido em ${names.size} variação(ões). Clique em Salvar para gravar.`,
     );
@@ -1542,6 +1600,7 @@ export function ProductModal({
     setVariantRows((rows) =>
       rows.map((r) => (names.has(r.name) ? { ...r, price: pending.value } : r)),
     );
+    bulkApplied.current.price = bulkPrice;
     toast.success(
       `Preço ${pending.value} preenchido em ${names.size} variação(ões). Clique em Salvar para gravar.`,
     );
@@ -1555,9 +1614,12 @@ export function ProductModal({
     return sum + n;
   }, 0);
 
-  const priceNum = Number(form.price);
-  const compareNum = Number(form.compareAtPrice);
-  const costNum = Number(form.costPrice);
+  // With SKUs the product price is not typed: it is the lowest variant price.
+  const priceFromVariants = hasVariants && variantRows.length > 0;
+  const variantFrom = priceFromVariants ? variantPriceFrom(variantRows) : null;
+  const priceNum = priceFromVariants ? (variantFrom ?? 0) : moneyOrNaN(form.price);
+  const compareNum = moneyOrNaN(form.compareAtPrice);
+  const costNum = moneyOrNaN(form.costPrice);
   const showMarginHint =
     form.costPrice.trim() !== "" &&
     Number.isFinite(costNum) &&
@@ -1680,28 +1742,69 @@ export function ProductModal({
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="product-price">Preço (R$)</Label>
-                    <Input
-                      id="product-price"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max={MAX_PRODUCT_PRICE}
-                      inputMode="decimal"
-                      placeholder="Ex.: 7500 ou 149.90"
-                      value={form.price}
-                      onChange={(e) => update("price", e.target.value)}
-                    />
+                  <div className="min-w-0 space-y-2">
+                    {priceFromVariants ? (
+                      // Not an input: with variations the save replaces this
+                      // number with the lowest SKU price, so a typed value was
+                      // thrown away and the product stayed at R$ 0,00 (10/12/2026).
+                      <div
+                        role="group"
+                        aria-labelledby="product-price-label"
+                        className="space-y-2"
+                      >
+                        <p
+                          id="product-price-label"
+                          className="text-sm font-medium leading-none"
+                        >
+                          Preço (R$)
+                        </p>
+                        <p className="text-sm" data-testid="product-price-from">
+                          A partir de{" "}
+                          <span className="font-semibold tabular-nums">
+                            {formatCurrency(variantFrom ?? 0)}
+                          </span>
+                          , o menor preço das variações
+                        </p>
+                        <p
+                          className={
+                            (variantFrom ?? 0) > 0
+                              ? "text-xs text-muted-foreground"
+                              : "text-xs text-destructive"
+                          }
+                        >
+                          {(variantFrom ?? 0) > 0
+                            ? "Este produto tem variações: o preço se edita em cada uma, na aba Variações."
+                            : "As variações estão sem preço. O preço se edita na aba Variações (dá para preencher todas de uma vez)."}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="w-full sm:w-auto"
+                          onClick={() => setTab("variacoes")}
+                        >
+                          Editar preço nas variações
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <Label htmlFor="product-price">Preço (R$)</Label>
+                        <Input
+                          id="product-price"
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="Ex.: 7500 ou 149,90"
+                          value={form.price}
+                          onChange={(e) => update("price", e.target.value)}
+                        />
+                      </>
+                    )}
                   </div>
-                  <div className="space-y-2">
+                  <div className="min-w-0 space-y-2">
                     <Label htmlFor="product-compare">Preço "de" (opcional)</Label>
                     <Input
                       id="product-compare"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max={MAX_PRODUCT_PRICE}
+                      type="text"
                       inputMode="decimal"
                       placeholder="Preço original riscado"
                       value={form.compareAtPrice}
@@ -1725,10 +1828,7 @@ export function ProductModal({
                   <Label htmlFor="product-cost">Custo (opcional)</Label>
                   <Input
                     id="product-cost"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max={MAX_PRODUCT_PRICE}
+                    type="text"
                     inputMode="decimal"
                     placeholder="Quanto você pagou por unidade"
                     value={form.costPrice}
@@ -1926,9 +2026,8 @@ export function ProductModal({
                       </Label>
                       <Input
                         id="product-len"
-                        type="number"
-                        min="0.1"
-                        step="0.1"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="16"
                         value={form.lengthCm}
                         onChange={(e) => update("lengthCm", e.target.value)}
@@ -1943,9 +2042,8 @@ export function ProductModal({
                       </Label>
                       <Input
                         id="product-width"
-                        type="number"
-                        min="0.1"
-                        step="0.1"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="11"
                         value={form.widthCm}
                         onChange={(e) => update("widthCm", e.target.value)}
@@ -1960,9 +2058,8 @@ export function ProductModal({
                       </Label>
                       <Input
                         id="product-height"
-                        type="number"
-                        min="0.1"
-                        step="0.1"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="6"
                         value={form.heightCm}
                         onChange={(e) => update("heightCm", e.target.value)}
@@ -2649,12 +2746,9 @@ export function ProductModal({
                               </span>
                               <Input
                                 className="h-10 min-w-0"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                max={MAX_PRODUCT_PRICE}
+                                type="text"
                                 inputMode="decimal"
-                                placeholder="0.00"
+                                placeholder="0,00"
                                 value={bulkPrice}
                                 onChange={(e) => {
                                   setBulkPrice(e.target.value);
@@ -2720,7 +2814,7 @@ export function ProductModal({
                                 </strong>{" "}
                                 para{" "}
                                 <strong>
-                                  {formatCurrency(Number(bulkPending.value))}
+                                  {formatCurrency(moneyOrNaN(bulkPending.value))}
                                 </strong>{" "}
                                 cada (
                                 {bulkPending.names.slice(0, 4).join(", ")}
@@ -2829,10 +2923,7 @@ export function ProductModal({
                                   <div className="grid grid-cols-2 gap-2 sm:contents">
                                     <Input
                                       className="h-8 sm:col-span-3"
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      max={MAX_PRODUCT_PRICE}
+                                      type="text"
                                       inputMode="decimal"
                                       value={row.price}
                                       onChange={(e) => {
