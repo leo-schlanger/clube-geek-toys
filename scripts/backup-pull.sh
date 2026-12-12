@@ -9,7 +9,7 @@
 # Usage: ./scripts/backup-pull.sh [destination]
 set -euo pipefail
 
-DEST="${1:-/mnt/c/Users/leosc/Desktop/geekpop-backups/postgres}"
+DEST="${1:-/mnt/c/Users/leosc/Documents/geek-toys/geekpop-backups/postgres}"
 REMOTE="${VPS_HOST:-geekpop-vps}"
 
 mkdir -p "$DEST"
