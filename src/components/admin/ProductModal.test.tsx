@@ -1402,3 +1402,139 @@ describe('ProductModal — preço com e sem variação', () => {
     expect(mockedUpdate).not.toHaveBeenCalled()
   })
 })
+
+describe('ProductModal — remover uma cor', () => {
+  // 14/12/2026: tirar o chip (ou zerar o estoque) deixava o SKU. A cor era o
+  // exemplo; qualquer opção tem de poder sair da lista.
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedUpdate.mockResolvedValue(product)
+    mockedReplace.mockResolvedValue(product)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+  })
+
+  function renderEdit() {
+    render(
+      <ProductModal
+        mode="edit"
+        product={product}
+        categories={categories}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    )
+  }
+
+  it('tira a variação e a opção quando a cor é removida no X', () => {
+    renderEdit()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Preto' }))
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/Remover Preto/))
+    expect(screen.queryByRole('button', { name: 'Remover variação Preto' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remover Preto' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remover variação Rosa' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Ou cole várias/i)).toHaveValue('Rosa')
+  })
+
+  it('grava sem a cor removida', async () => {
+    renderEdit()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover variação Preto' }))
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    const rows = mockedReplace.mock.calls[0][2] as { name: string }[]
+    expect(rows.map((row) => row.name)).toEqual(['Rosa'])
+    expect(mockedReplace.mock.calls[0][1]).toEqual([{ name: 'Cor', options: ['Rosa'] }])
+  })
+
+  it('não tira a cor se a confirmação for cancelada', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderEdit()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover variação Preto' }))
+    expect(screen.getByRole('button', { name: 'Remover variação Preto' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Ou cole várias/i)).toHaveValue('Rosa, Preto')
+  })
+
+  it('zerar o estoque não apaga a variação', async () => {
+    renderEdit()
+    fireEvent.change(screen.getByLabelText('Estoque Preto'), {
+      target: { value: '0' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    const rows = mockedReplace.mock.calls[0][2] as { name: string; stock: number }[]
+    expect(rows.map((row) => row.name)).toEqual(['Rosa', 'Preto'])
+    expect(rows.find((row) => row.name === 'Preto')?.stock).toBe(0)
+  })
+
+  it('pede confirmação no Salvar quando a cor sai do texto das opções', async () => {
+    renderEdit()
+    fireEvent.change(screen.getByPlaceholderText(/Ou cole várias/i), { target: { value: 'Rosa' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(mockedReplace).toHaveBeenCalled())
+    const rows = mockedReplace.mock.calls[0][2] as { name: string }[]
+    expect(rows.map((row) => row.name)).toEqual(['Rosa'])
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/Preto/))
+  })
+
+  it('mantém a variação se a confirmação do Salvar for cancelada', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderEdit()
+    fireEvent.change(screen.getByPlaceholderText(/Ou cole várias/i), { target: { value: 'Rosa' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/continua na lista/)))
+    expect(mockedReplace).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Remover variação Preto' })).toBeInTheDocument()
+  })
+
+  it('tira só a combinação removida e deixa a cor se outra variação ainda a usa', () => {
+    const matriz: Product = {
+      ...product,
+      variantAxes: [
+        { name: 'Cor', options: ['Rosa', 'Preto'] },
+        { name: 'Tamanho', options: ['M'] },
+      ],
+      variants: [
+        {
+          id: 'v1',
+          productId: 'p1',
+          name: 'Rosa / M',
+          options: { Cor: 'Rosa', Tamanho: 'M' },
+          sku: 'RM',
+          price: 80,
+          compareAtPrice: null,
+          stock: 1,
+          images: [],
+          active: true,
+          sortOrder: 0,
+        },
+        {
+          id: 'v2',
+          productId: 'p1',
+          name: 'Preto / M',
+          options: { Cor: 'Preto', Tamanho: 'M' },
+          sku: 'PM',
+          price: 85,
+          compareAtPrice: null,
+          stock: 1,
+          images: [],
+          active: true,
+          sortOrder: 1,
+        },
+      ],
+    }
+    render(
+      <ProductModal
+        mode="edit"
+        product={matriz}
+        categories={categories}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remover variação Preto / M' }))
+    expect(screen.queryByRole('button', { name: 'Remover variação Preto / M' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remover variação Rosa / M' })).toBeInTheDocument()
+    const fields = screen.getAllByPlaceholderText(/Ou cole várias/i)
+    expect(fields[0]).toHaveValue('Rosa')
+    expect(fields[1]).toHaveValue('M')
+  })
+})

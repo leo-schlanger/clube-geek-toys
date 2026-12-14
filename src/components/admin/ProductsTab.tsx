@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
@@ -46,9 +46,21 @@ export function ProductsTab() {
   const [bulkMode, setBulkMode] = useState<'replace' | 'add' | 'remove'>('replace')
   const [bulkSaving, setBulkSaving] = useState(false)
   const debouncedSearch = useDebounce(search, 300)
+  // Deleting a row used to swap the list for a spinner. The page collapsed and
+  // the browser jumped back to the top. A refresh keeps the list and this offset.
+  const restoreScrollY = useRef<number | null>(null)
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true)
+  // After the list redraws, so a saved offset wins over a jump to the top.
+  useLayoutEffect(() => {
+    if (restoreScrollY.current == null) return
+    const y = restoreScrollY.current
+    restoreScrollY.current = null
+    if (y > 0) window.scrollTo(0, y)
+  })
+
+  const fetchProducts = useCallback(async (opts?: { keepPlace?: boolean }) => {
+    const place = opts?.keepPlace ? window.scrollY : null
+    if (!opts?.keepPlace) setLoading(true)
     try {
       const [productsResult, cats] = await Promise.all([
         adminListProducts({
@@ -75,6 +87,7 @@ export function ProductsTab() {
       toast.error(errorMessage(error, 'Erro ao carregar produtos'))
     }
     setLoading(false)
+    if (place != null) restoreScrollY.current = place
   }, [sort, debouncedSearch, page, pageSize])
 
   const fetchCategories = useCallback(async () => {
@@ -101,7 +114,7 @@ export function ProductsTab() {
       try {
         await deleteProduct(product.id)
         toast.success('Produto desativado: saiu da loja. Para tirar da lista, use Excluir.')
-        fetchProducts()
+        fetchProducts({ keepPlace: true })
       } catch (error) {
         reportAdminError('product.deactivate', error)
         toast.error(errorMessage(error, 'Erro ao desativar produto'))
@@ -124,7 +137,7 @@ export function ProductsTab() {
       try {
         await deleteProductPermanently(product.id)
         toast.success('Produto excluído')
-        fetchProducts()
+        fetchProducts({ keepPlace: true })
       } catch (error) {
         // A 409 is the expected refusal (active, sold, customer content): the
         // toast already tells why, so it is not an error to file.

@@ -151,6 +151,98 @@ type BulkPending =
   | { kind: "stock"; value: number; names: string[] }
   | { kind: "price"; value: string; names: string[] };
 
+function optionValue(row: VariantRow, axisName: string): string | null {
+  for (const [name, raw] of Object.entries(row.options ?? {})) {
+    if (name.toLowerCase() !== axisName.toLowerCase()) continue;
+    const value = String(raw ?? "").trim();
+    if (value) return value;
+  }
+  return null;
+}
+
+function rowUsesOption(row: VariantRow, axisName: string, option: string): boolean {
+  const value = optionValue(row, axisName);
+  return value != null && value.toLowerCase() === option.toLowerCase();
+}
+
+/** The axis still exists, but this row's value was taken off it. */
+function rowDroppedByAxis(axes: VariantAxis[], row: VariantRow): boolean {
+  for (const [axisName, raw] of Object.entries(row.options ?? {})) {
+    const value = String(raw ?? "").trim();
+    if (!value) continue;
+    const axis = axes.find((item) => item.name.toLowerCase() === axisName.toLowerCase());
+    if (!axis) continue;
+    if (!axis.options.some((option) => option.toLowerCase() === value.toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function removedOptionLabels(axes: VariantAxis[], rows: VariantRow[]): string[] {
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    for (const [axisName, raw] of Object.entries(row.options ?? {})) {
+      const value = String(raw ?? "").trim();
+      if (!value) continue;
+      const axis = axes.find((item) => item.name.toLowerCase() === axisName.toLowerCase());
+      if (!axis) continue;
+      if (axis.options.some((option) => option.toLowerCase() === value.toLowerCase())) continue;
+      const key = value.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      labels.push(value);
+    }
+  }
+  return labels;
+}
+
+function removalDetail(row: VariantRow): string | null {
+  const stock = Number(row.stock);
+  const photos = row.images?.length ?? 0;
+  const bits: string[] = [];
+  if (Number.isFinite(stock) && stock > 0) bits.push(`${stock} un.`);
+  if (photos > 0) bits.push(photos === 1 ? "1 foto" : `${photos} fotos`);
+  return bits.length ? `${row.name} (${bits.join(", ")})` : null;
+}
+
+function removalConfirm(options: string[], rows: VariantRow[]): string {
+  const nomes = options.join(", ");
+  const linhas = rows
+    .map((row) => row.name)
+    .slice(0, 4)
+    .join(", ");
+  const extra = rows.length > 4 ? ` e mais ${rows.length - 4}` : "";
+  const detalhes = rows.map(removalDetail).filter((line): line is string => line != null);
+  const detalhe = detalhes.length ? ` ${detalhes.slice(0, 3).join("; ")}.` : "";
+  const quais = rows.length === 1 ? "A variação" : "As variações";
+  return `Remover ${nomes}? ${quais} ${linhas}${extra} saem da lista.${detalhe} Só grava quando você clicar em Salvar.`;
+}
+
+function removalConfirmRow(row: VariantRow): string {
+  const stock = Number(row.stock);
+  const photos = row.images?.length ?? 0;
+  const bits: string[] = [];
+  if (Number.isFinite(stock) && stock > 0) bits.push(`${stock} un. em estoque`);
+  if (photos > 0) bits.push(photos === 1 ? "1 foto" : `${photos} fotos`);
+  const extra = bits.length ? ` Ela tem ${bits.join(" e ")}.` : "";
+  return `Remover a variação ${row.name}? Ela sai da lista.${extra} Só grava quando você clicar em Salvar.`;
+}
+
+function remapKeptIndexes<T>(
+  record: Record<number, T>,
+  kept: Map<number, number>,
+): Record<number, T> {
+  const next: Record<number, T> = {};
+  for (const [key, value] of Object.entries(record)) {
+    const mapped = kept.get(Number(key));
+    if (mapped == null) continue;
+    next[mapped] = value;
+  }
+  return next;
+}
+
 interface AxisDraft {
   name: string;
   optionsText: string;
@@ -308,11 +400,66 @@ export function ProductModal({
     setNewOptionByAxis((prev) => ({ ...prev, [axisIndex]: "" }));
   }
 
-  function removeOptionChip(axisIndex: number, option: string) {
-    const current = parseOptionsText(axisDrafts[axisIndex]?.optionsText ?? "");
-    updateAxisDraft(axisIndex, {
-      optionsText: current.filter((o) => o !== option).join(", "),
+  function dropRowsByName(names: Set<string>) {
+    const kept = new Map<number, number>();
+    let nextIndex = 0;
+    variantRows.forEach((row, index) => {
+      if (!names.has(row.name)) kept.set(index, nextIndex++);
     });
+    setPendingVariantPreviews((prev) => {
+      for (const [key, urls] of Object.entries(prev)) {
+        if (kept.has(Number(key))) continue;
+        for (const url of urls) URL.revokeObjectURL(url);
+      }
+      return remapKeptIndexes(prev, kept);
+    });
+    setPendingVariantFiles((prev) => remapKeptIndexes(prev, kept));
+    setVariantUrlDraft((prev) => remapKeptIndexes(prev, kept));
+    setVariantRows(
+      variantRows
+        .filter((row) => !names.has(row.name))
+        .map((row, index) => ({ ...row, sortOrder: index })),
+    );
+  }
+
+  function removeOptionChip(axisIndex: number, option: string) {
+    const draft = axisDrafts[axisIndex];
+    if (!draft) return;
+    const axisName = draft.name.trim();
+    const matching = axisName
+      ? variantRows.filter((row) => rowUsesOption(row, axisName, option))
+      : [];
+    if (matching.length > 0 && !window.confirm(removalConfirm([option], matching))) {
+      return;
+    }
+    const current = parseOptionsText(draft.optionsText);
+    updateAxisDraft(axisIndex, {
+      optionsText: current.filter((item) => item !== option).join(", "),
+    });
+    if (matching.length) dropRowsByName(new Set(matching.map((row) => row.name)));
+  }
+
+  function removeVariantRow(index: number) {
+    const row = variantRows[index];
+    if (!row) return;
+    if (!window.confirm(removalConfirmRow(row))) return;
+    const remaining = variantRows.filter((_, rowIndex) => rowIndex !== index);
+    setAxisDrafts((drafts) =>
+      drafts.map((draft) => {
+        const axisName = draft.name.trim();
+        if (!axisName) return draft;
+        const value = optionValue(row, axisName);
+        if (!value) return draft;
+        if (remaining.some((other) => rowUsesOption(other, axisName, value))) return draft;
+        return {
+          ...draft,
+          optionsText: parseOptionsText(draft.optionsText)
+            .filter((option) => option.toLowerCase() !== value.toLowerCase())
+            .join(", "),
+        };
+      }),
+    );
+    dropRowsByName(new Set([row.name]));
   }
 
   /** Cartesian product of the axes: one combination per SKU. */
@@ -478,6 +625,8 @@ export function ProductModal({
     JSON.stringify(images) !== JSON.stringify(product?.images ?? []) ||
     JSON.stringify(videos) !== JSON.stringify(product?.videos ?? []) ||
     hasVariants !== (product?.hasVariants ?? false) ||
+    JSON.stringify(axisDrafts) !==
+      JSON.stringify(axesToDrafts(product?.variantAxes)) ||
     JSON.stringify(variantRows) !==
       JSON.stringify(variantsToRows(product?.variants));
 
@@ -1255,12 +1404,28 @@ export function ProductModal({
           'Variações estão ativas mas sem tipo + opções. Preencha (ex.: Cor → Rosa, Preto) ou desmarque "Ativar".',
         );
       }
+      // A color taken off the axis used to stay in the SKU list. Save asks,
+      // then drops those rows. "Gerar combinações" still rebuilds the matrix.
+      const tiradas = rows.filter((row) => rowDroppedByAxis(axes, row));
+      if (tiradas.length) {
+        const opcoes = removedOptionLabels(axes, tiradas);
+        if (!window.confirm(removalConfirm(opcoes, tiradas))) {
+          return fail(
+            "variacoes",
+            `A variação ${tiradas
+              .map((row) => row.name)
+              .slice(0, 3)
+              .join(", ")} continua na lista. Confirme a remoção para salvar sem ela.`,
+          );
+        }
+        const drop = new Set(tiradas.map((row) => row.name));
+        rows = rows.filter((row) => !drop.has(row.name));
+        setVariantRows(rows.map((row, index) => ({ ...row, sortOrder: index })));
+      }
       const merged = mergeVariantMatrix(axes, rows);
       if (!merged.ok) {
         return fail("variacoes", merged.error);
       }
-      // Removing an option from the axes does not delete the SKU here: it may
-      // hold stock and photos. "Generate" is the explicit way to rebuild.
       const nomesDosEixos = new Set(
         axisCombinations(axes).map((o) => comboName(axes, o)),
       );
@@ -2530,7 +2695,9 @@ export function ProductModal({
                         </strong>{" "}
                         e cada linha ganha campo de{" "}
                         <strong className="text-foreground">foto própria</strong>,
-                        preço e estoque.
+                        preço e estoque. Para tirar uma cor ou um tamanho, toque
+                        no X da opção ou em Remover na variação. Zerar o estoque
+                        deixa a variação na lista.
                       </p>
                     </div>
                     <label className="flex items-center gap-2 text-sm">
@@ -2973,6 +3140,20 @@ export function ProductModal({
                                       aria-label={`SKU ${row.name}`}
                                     />
                                   </div>
+                                </div>
+
+                                <div className="flex justify-end">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 gap-1 px-3 text-xs"
+                                    onClick={() => removeVariantRow(idx)}
+                                    aria-label={`Remover variação ${row.name}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Remover
+                                  </Button>
                                 </div>
 
                                 {photoCount > 0 && (

@@ -127,5 +127,27 @@ for (const layout of ['desktop', 'phone'] as const) {
       fireEvent.click(deleteButtons()[0])
       expect(deleteProductPermanently).not.toHaveBeenCalled()
     })
+
+    it('keeps the list and the scroll position while the deleted row reloads', async () => {
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 640 })
+      vi.mocked(deleteProductPermanently).mockResolvedValue(undefined)
+      await renderTab()
+      let release: (value: { products: Product[]; total: number }) => void = () => {}
+      vi.mocked(adminListProducts).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = resolve
+          }),
+      )
+      fireEvent.click(deleteButtons()[0])
+      await waitFor(() => expect(deleteProductPermanently).toHaveBeenCalled())
+      expect(screen.getByText('Álbum BTS')).toBeInTheDocument()
+      expect(screen.getByText('Álbum BTS (cópia)')).toBeInTheDocument()
+      expect(screen.queryByRole('status', { name: 'Carregando' })).not.toBeInTheDocument()
+      release({ products: [ACTIVE], total: 1 })
+      await waitFor(() => expect(screen.queryByText('Álbum BTS (cópia)')).not.toBeInTheDocument())
+      expect(scrollTo).toHaveBeenCalledWith(0, 640)
+    })
   })
 }
