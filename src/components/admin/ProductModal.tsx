@@ -55,6 +55,7 @@ import {
 import { ImageCropDialog } from "./ImageCropDialog";
 import { cn, formatCurrency } from "../../lib/utils";
 import { moneyOrNaN, parseMoneyInput } from "../../lib/money-input";
+import { moveItem } from "../../lib/move-item";
 import { toast } from "sonner";
 import {
   X,
@@ -68,6 +69,8 @@ import {
   Tag,
   ImageOff,
   Video,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 const MAX_PRODUCT_PRICE = 999_999.99;
@@ -88,6 +91,61 @@ type TabId = (typeof TABS)[number]["id"];
 
 function isBlank(v: number | string | null | undefined): boolean {
   return v == null || String(v).trim() === "";
+}
+
+/**
+ * Order controls under a photo. Always visible (the panel is used on a phone,
+ * where hover does not exist). The new order stays on screen until Salvar.
+ */
+function PhotoMoveBar({
+  index,
+  total,
+  label,
+  firstLabel,
+  onMove,
+}: {
+  index: number;
+  total: number;
+  label: string;
+  firstLabel: string;
+  onMove: (from: number, to: number) => void;
+}) {
+  if (total < 2) return null;
+  const atStart = index === 0;
+  const atEnd = index === total - 1;
+  const btn =
+    "inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground disabled:opacity-40";
+  return (
+    <div className="flex flex-nowrap gap-0.5">
+      <button
+        type="button"
+        className={`${btn} w-8`}
+        aria-label={`Mover ${label} para antes`}
+        disabled={atStart}
+        onClick={() => onMove(index, index - 1)}
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className={`${btn} min-w-8 flex-1 px-1 text-[11px] font-semibold`}
+        aria-label={firstLabel}
+        disabled={atStart}
+        onClick={() => onMove(index, 0)}
+      >
+        1ª
+      </button>
+      <button
+        type="button"
+        className={`${btn} w-8`}
+        aria-label={`Mover ${label} para depois`}
+        disabled={atEnd}
+        onClick={() => onMove(index, index + 1)}
+      >
+        <ChevronRight className="h-4 w-4" />
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -821,6 +879,15 @@ export function ProductModal({
     setPendingFiles((prev) => prev.filter((_, i) => i !== index));
   }
 
+  // Order is local until Salvar. A later upload appends; it must not replace this list.
+  function moveSavedImage(from: number, to: number) {
+    setImages((prev) => moveItem(prev, from, to));
+  }
+
+  function movePendingImage(from: number, to: number) {
+    setPendingFiles((prev) => moveItem(prev, from, to));
+  }
+
   /**
    * Reopens a photo that is already on the product, to recrop or rotate it.
    *
@@ -940,6 +1007,27 @@ export function ProductModal({
       idx,
       (variantRows[idx]?.images ?? []).filter((u) => u !== url),
     );
+  }
+
+  function moveVariantSaved(idx: number, from: number, to: number) {
+    setVariantRows((rows) =>
+      rows.map((r, i) =>
+        i === idx ? { ...r, images: moveItem(r.images ?? [], from, to) } : r,
+      ),
+    );
+  }
+
+  function moveVariantPending(idx: number, from: number, to: number) {
+    setPendingVariantFiles((prev) => {
+      const files = prev[idx];
+      if (!files) return prev;
+      return { ...prev, [idx]: moveItem(files, from, to) };
+    });
+    setPendingVariantPreviews((prev) => {
+      const urls = prev[idx];
+      if (!urls) return prev;
+      return { ...prev, [idx]: moveItem(urls, from, to) };
+    });
   }
 
   function revokePendingPreviews(idx: number) {
@@ -2385,80 +2473,112 @@ export function ProductModal({
                   {images.length + pendingFiles.length > 0 && (
                     <p className="text-xs text-muted-foreground">
                       Lápis edita a foto (recorte e giro) · lixeira remove
+                      {images.length + pendingFiles.length > 1 &&
+                        ". A primeira é a capa da loja. As setas mudam a ordem e «1ª» põe a foto no início. A ordem grava quando você salva."}
                     </p>
                   )}
 
                   {/* Previews */}
                   {images.length > 0 || pendingFiles.length > 0 ? (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {images.map((url, i) => (
-                        <div
-                          key={`img-${i}`}
-                          className="relative aspect-square rounded-lg overflow-hidden border border-border group"
-                        >
-                          <img
-                            src={url}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                          {isEditMode && (
+                        <div key={`img-${i}`} className="flex flex-col gap-1">
+                          <div className="relative aspect-square rounded-lg overflow-hidden border border-border group">
+                            <img
+                              src={url}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                            {i === 0 && (
+                              <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-primary px-1 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground">
+                                Capa
+                              </span>
+                            )}
+                            {isEditMode && (
+                              <button
+                                type="button"
+                                onClick={() => void startImageEdit(i)}
+                                disabled={openingImageEdit != null || uploadingImages}
+                                className="absolute top-1 left-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-primary disabled:opacity-60"
+                                title="Editar foto (recortar/girar)"
+                                aria-label={`Editar foto ${i + 1}`}
+                              >
+                                {openingImageEdit === i ? (
+                                  <Loading size="sm" />
+                                ) : (
+                                  <Pencil className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => void startImageEdit(i)}
-                              disabled={openingImageEdit != null || uploadingImages}
-                              className="absolute top-1 left-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-primary disabled:opacity-60"
-                              title="Editar foto (recortar/girar)"
-                              aria-label={`Editar foto ${i + 1}`}
+                              onClick={() => removeExistingImage(i)}
+                              className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-destructive"
+                              title="Remover imagem"
+                              aria-label={`Remover foto ${i + 1}`}
                             >
-                              {openingImageEdit === i ? (
-                                <Loading size="sm" />
-                              ) : (
-                                <Pencil className="h-3.5 w-3.5" />
-                              )}
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => removeExistingImage(i)}
-                            className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-destructive"
-                            title="Remover imagem"
-                            aria-label={`Remover foto ${i + 1}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          </div>
+                          <PhotoMoveBar
+                            index={i}
+                            total={images.length}
+                            label={`foto ${i + 1}`}
+                            firstLabel={`Pôr foto ${i + 1} como primeira`}
+                            onMove={moveSavedImage}
+                          />
                         </div>
                       ))}
                       {pendingFiles.map((file, i) => (
-                        <div
-                          key={`file-${i}`}
-                          className="relative aspect-square rounded-lg overflow-hidden border border-dashed border-primary/60 group"
-                        >
-                          <img
-                            src={URL.createObjectURL(file)}
-                            alt=""
-                            className="h-full w-full object-cover"
+                        <div key={`file-${i}`} className="flex flex-col gap-1">
+                          <div className="relative aspect-square rounded-lg overflow-hidden border border-dashed border-primary/60 group">
+                            <img
+                              src={URL.createObjectURL(file)}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute bottom-1 left-1 text-[10px] bg-primary/80 text-primary-foreground px-1 rounded">
+                              novo
+                            </span>
+                            {images.length === 0 && i === 0 && (
+                              <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-primary px-1 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground">
+                                Capa
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => startPendingImageEdit(i)}
+                              className="absolute top-1 left-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-primary"
+                              title="Editar foto (recortar/girar)"
+                              aria-label={`Editar foto nova ${i + 1}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removePendingFile(i)}
+                              className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-destructive"
+                              title="Remover imagem"
+                              aria-label={`Remover foto nova ${i + 1}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <PhotoMoveBar
+                            index={i}
+                            total={pendingFiles.length}
+                            label={
+                              images.length === 0
+                                ? `foto ${i + 1}`
+                                : `foto nova ${i + 1}`
+                            }
+                            firstLabel={
+                              images.length === 0
+                                ? `Pôr foto ${i + 1} como primeira`
+                                : `Pôr foto nova ${i + 1} no início das novas`
+                            }
+                            onMove={movePendingImage}
                           />
-                          <span className="absolute bottom-1 left-1 text-[10px] bg-primary/80 text-primary-foreground px-1 rounded">
-                            novo
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => startPendingImageEdit(i)}
-                            className="absolute top-1 left-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-primary"
-                            title="Editar foto (recortar/girar)"
-                            aria-label={`Editar foto nova ${i + 1}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removePendingFile(i)}
-                            className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white shadow-sm transition-colors hover:bg-destructive"
-                            title="Remover imagem"
-                            aria-label={`Remover foto nova ${i + 1}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
                         </div>
                       ))}
                     </div>
@@ -3156,58 +3276,80 @@ export function ProductModal({
                                   </Button>
                                 </div>
 
+                                {photoCount > 1 && (
+                                  <p className="text-[11px] text-muted-foreground sm:pl-14">
+                                    A primeira foto desta opção é a que aparece na loja. A ordem grava quando você salva.
+                                  </p>
+                                )}
+
                                 {photoCount > 0 && (
-                                  <div className="flex flex-wrap gap-1.5 pl-0 sm:pl-14">
-                                    {savedImages.map((url) => (
-                                      <div
-                                        key={url}
-                                        className="group relative h-12 w-12 overflow-hidden rounded border border-border"
-                                      >
-                                        <img
-                                          src={url}
-                                          alt=""
-                                          className="h-full w-full object-cover"
-                                        />
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            removeVariantImage(idx, url)
+                                  <div className="flex flex-wrap items-start gap-2 pl-0 sm:pl-14">
+                                    {savedImages.map((url, photoIndex) => (
+                                      <div key={url} className="flex w-fit flex-col gap-1">
+                                        <div className="group relative h-12 w-12 overflow-hidden rounded border border-border">
+                                          <img
+                                            src={url}
+                                            alt=""
+                                            className="h-full w-full object-cover"
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              removeVariantImage(idx, url)
+                                            }
+                                            className="absolute right-0 top-0 rounded-bl bg-black/70 p-0.5 text-white transition-colors hover:bg-destructive"
+                                            title="Remover foto"
+                                            aria-label={`Remover foto da variação ${row.name}`}
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                        <PhotoMoveBar
+                                          index={photoIndex}
+                                          total={savedImages.length}
+                                          label={`foto ${photoIndex + 1} da variação ${row.name}`}
+                                          firstLabel={`Pôr foto ${photoIndex + 1} da variação ${row.name} como primeira`}
+                                          onMove={(from, to) =>
+                                            moveVariantSaved(idx, from, to)
                                           }
-                                          className="absolute right-0 top-0 rounded-bl bg-black/70 p-0.5 text-white transition-colors hover:bg-destructive"
-                                          title="Remover foto"
-                                          aria-label={`Remover foto da variação ${row.name}`}
-                                        >
-                                          <X className="h-3 w-3" />
-                                        </button>
+                                        />
                                       </div>
                                     ))}
                                     {previews.map((url, fileIndex) => (
-                                      <div
-                                        key={url}
-                                        className="group relative h-12 w-12 overflow-hidden rounded border border-dashed border-primary/60"
-                                      >
-                                        <img
-                                          src={url}
-                                          alt=""
-                                          className="h-full w-full object-cover"
-                                        />
-                                        <span className="absolute bottom-0 left-0 rounded-tr bg-primary/80 px-0.5 text-[9px] text-primary-foreground">
-                                          novo
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            removePendingVariantFile(
-                                              idx,
-                                              fileIndex,
-                                            )
+                                      <div key={url} className="flex w-fit flex-col gap-1">
+                                        <div className="group relative h-12 w-12 overflow-hidden rounded border border-dashed border-primary/60">
+                                          <img
+                                            src={url}
+                                            alt=""
+                                            className="h-full w-full object-cover"
+                                          />
+                                          <span className="absolute bottom-0 left-0 rounded-tr bg-primary/80 px-0.5 text-[9px] text-primary-foreground">
+                                            novo
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              removePendingVariantFile(
+                                                idx,
+                                                fileIndex,
+                                              )
+                                            }
+                                            className="absolute right-0 top-0 rounded-bl bg-black/70 p-0.5 text-white transition-colors hover:bg-destructive"
+                                            title="Remover foto"
+                                            aria-label={`Remover foto pendente da variação ${row.name}`}
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                        <PhotoMoveBar
+                                          index={fileIndex}
+                                          total={previews.length}
+                                          label={`foto nova ${fileIndex + 1} da variação ${row.name}`}
+                                          firstLabel={`Pôr foto nova ${fileIndex + 1} da variação ${row.name} no início das novas`}
+                                          onMove={(from, to) =>
+                                            moveVariantPending(idx, from, to)
                                           }
-                                          className="absolute right-0 top-0 rounded-bl bg-black/70 p-0.5 text-white transition-colors hover:bg-destructive"
-                                          title="Remover foto"
-                                          aria-label={`Remover foto pendente da variação ${row.name}`}
-                                        >
-                                          <X className="h-3 w-3" />
-                                        </button>
+                                        />
                                       </div>
                                     ))}
                                   </div>
