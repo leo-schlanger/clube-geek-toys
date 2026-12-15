@@ -28,6 +28,14 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 
 type ModalState = { mode: 'create' | 'edit'; product: Product | null } | null
 
+type CatalogStatus = 'all' | 'active' | 'inactive'
+
+const CATALOG_STATUS: { id: CatalogStatus; label: string }[] = [
+  { id: 'all', label: 'Todos' },
+  { id: 'active', label: 'Ativos' },
+  { id: 'inactive', label: 'Inativos' },
+]
+
 export function ProductsTab() {
   const isMobile = useIsMobile()
   const [products, setProducts] = useState<Product[]>([])
@@ -36,6 +44,7 @@ export function ProductsTab() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<ProductSort>('name')
+  const [statusFilter, setStatusFilter] = useState<CatalogStatus>('all')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(ADMIN_CATALOG_PAGE_SIZE)
   const [missingPhotoCount, setMissingPhotoCount] = useState(0)
@@ -46,8 +55,9 @@ export function ProductsTab() {
   const [bulkMode, setBulkMode] = useState<'replace' | 'add' | 'remove'>('replace')
   const [bulkSaving, setBulkSaving] = useState(false)
   const debouncedSearch = useDebounce(search, 300)
-  // Deleting a row used to swap the list for a spinner. The page collapsed and
-  // the browser jumped back to the top. A refresh keeps the list and this offset.
+  // A spinner in place of the list collapses the page and the browser jumps
+  // to the top. Search, sort, page and the status filter may do that.
+  // Save, create, deactivate, delete and bulk keep the list and this offset.
   const restoreScrollY = useRef<number | null>(null)
 
   // After the list redraws, so a saved offset wins over a jump to the top.
@@ -69,6 +79,7 @@ export function ProductsTab() {
           page,
           limit: pageSize,
           stats: true,
+          status: statusFilter === 'all' ? undefined : statusFilter,
         }),
         listCategories(),
       ])
@@ -88,7 +99,7 @@ export function ProductsTab() {
     }
     setLoading(false)
     if (place != null) restoreScrollY.current = place
-  }, [sort, debouncedSearch, page, pageSize])
+  }, [sort, debouncedSearch, page, pageSize, statusFilter])
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -210,7 +221,7 @@ export function ProductsTab() {
       const updated = await bulkSetProductCategories([...selected], [bulkCategory], bulkMode)
       toast.success(`${updated} produto(s) atualizados`)
       setBulkCategory('')
-      fetchProducts()
+      fetchProducts({ keepPlace: true })
     } catch (error) {
       reportAdminError('product.bulk_categories', error)
       toast.error(errorMessage(error, 'Erro ao atualizar categorias'))
@@ -228,12 +239,20 @@ export function ProductsTab() {
         <div className="text-center py-12">
           <Package className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
           <p className="text-muted-foreground font-medium">
-            {term ? 'Nenhum produto encontrado' : 'Nenhum produto cadastrado'}
+            {term
+              ? 'Nenhum produto encontrado'
+              : statusFilter === 'inactive'
+                ? 'Nenhum produto inativo'
+                : statusFilter === 'active'
+                  ? 'Nenhum produto ativo'
+                  : 'Nenhum produto cadastrado'}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             {term
               ? 'Tente ajustar a busca'
-              : 'Clique em "Novo Produto" para adicionar o primeiro item'}
+              : statusFilter === 'all'
+                ? 'Clique em "Novo Produto" para adicionar o primeiro item'
+                : 'Troque o filtro para ver os outros'}
           </p>
         </div>
       )}
@@ -276,8 +295,8 @@ export function ProductsTab() {
           </Button>
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Buscar por nome, SKU ou categoria..."
@@ -297,6 +316,23 @@ export function ProductsTab() {
               setPage(1)
             }}
           />
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Mostrar produtos">
+            {CATALOG_STATUS.map((item) => (
+              <Button
+                key={item.id}
+                type="button"
+                size="sm"
+                variant={statusFilter === item.id ? 'default' : 'outline'}
+                aria-pressed={statusFilter === item.id}
+                onClick={() => {
+                  setStatusFilter(item.id)
+                  setPage(1)
+                }}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
         </div>
 
         {/* Bulk action bar — only with a selection, so it does not compete
@@ -617,7 +653,7 @@ export function ProductsTab() {
           onClose={() => setModal(null)}
           onSuccess={() => {
             setModal(null)
-            fetchProducts()
+            fetchProducts({ keepPlace: true })
           }}
           onCategoriesChange={fetchCategories}
           onImagesChange={(id, images) => {

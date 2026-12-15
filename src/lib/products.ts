@@ -23,6 +23,11 @@ export interface ProductListParams {
   sort?: ProductSort
   /** Ask for the count of active products with no photo (admin). */
   stats?: boolean
+  /**
+   * Admin catalogue only (`/products/admin/catalog`).
+   * The public list drops this so the shop cannot ask for inactive rows.
+   */
+  status?: 'active' | 'inactive'
 }
 
 function productListQuery(params: ProductListParams): string {
@@ -35,6 +40,7 @@ function productListQuery(params: ProductListParams): string {
   if (params.wholesale) qs.set('wholesale', 'true')
   if (params.sort && params.sort !== DEFAULT_PRODUCT_SORT) qs.set('sort', params.sort)
   if (params.stats) qs.set('stats', 'true')
+  if (params.status) qs.set('status', params.status)
   const query = qs.toString()
   return query ? `?${query}` : ''
 }
@@ -49,7 +55,9 @@ export async function listProducts(
   params: ProductListParams = {},
   { strict = false }: { strict?: boolean } = {}
 ): Promise<ProductListResult> {
-  const result = await api.get<ProductListResult>(`/products${productListQuery(params)}`, {
+  // status is the admin catalogue filter. Never forward it on the public list.
+  const { status: _status, ...publicParams } = params
+  const result = await api.get<ProductListResult>(`/products${productListQuery(publicParams)}`, {
     skipAuth: true,
   })
   if (strict) return unwrapApi(result, 'Não foi possível carregar os produtos')

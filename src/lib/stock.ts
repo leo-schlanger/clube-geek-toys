@@ -3,7 +3,7 @@ import { api } from './api-client'
 /** Admin stock control. */
 
 export type StockStatus = 'out' | 'low' | 'ok'
-export type StockFilter = 'all' | 'low' | 'out'
+export type StockFilter = 'all' | 'low' | 'out' | 'inactive'
 export type StockMovementKind = 'sale' | 'restock' | 'adjustment' | 'manual_in' | 'manual_out'
 
 export interface StockRow {

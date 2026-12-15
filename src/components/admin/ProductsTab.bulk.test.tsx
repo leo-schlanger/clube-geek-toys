@@ -126,6 +126,27 @@ describe('ProductsTab — categoria em massa', () => {
     expect(mockedBulk).not.toHaveBeenCalled()
   })
 
+  it('keeps the list and the scroll while the bulk change reloads', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 640 })
+    await renderTab()
+    fireEvent.click(screen.getByLabelText('Selecionar Photocard BTS'))
+    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'c-kpop' } })
+    let release: (value: { products: Product[]; total: number }) => void = () => {}
+    mockedList.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    await waitFor(() => expect(mockedBulk).toHaveBeenCalled())
+    expect(screen.getByText('Photocard BTS')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Carregando' })).not.toBeInTheDocument()
+    release({ products: PRODUCTS, total: 2 })
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 640))
+  })
+
   it('drops the selection when the list is reloaded', async () => {
     await renderTab()
     fireEvent.click(screen.getByLabelText('Selecionar Photocard BTS'))

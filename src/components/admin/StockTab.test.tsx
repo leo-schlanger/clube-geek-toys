@@ -126,6 +126,24 @@ describe('StockTab', () => {
     expect(field).toHaveDisplayValue('7')
   })
 
+  it('mostra só os inativos e diz quando não há nenhum', async () => {
+    mocks.listStock.mockResolvedValue({
+      rows: [],
+      total: 0,
+      summary: { out: 2, low: 1, ok: 4 },
+    })
+    render(<StockTab />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Inativos' }))
+    await waitFor(() =>
+      expect(mocks.listStock).toHaveBeenCalledWith(expect.objectContaining({ filter: 'inactive', page: 1 }))
+    )
+    expect(mocks.listStock.mock.calls.at(-1)?.[0].includeInactive).toBeUndefined()
+    expect(await screen.findByText('Nenhum produto inativo')).toBeInTheDocument()
+    expect(screen.getByText('2 esgotado(s)')).toBeInTheDocument()
+    expect(screen.getByText('1 acabando')).toBeInTheDocument()
+    expect(screen.getByText('4 ok')).toBeInTheDocument()
+  })
+
   it('Enter grava uma vez só, mesmo com o blur extra do campo desativado', async () => {
     mockPhoneScreen()
     let resolve: (v: StockRow) => void = () => {}

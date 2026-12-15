@@ -9,13 +9,13 @@ export const stockRouter = Router();
 // Stock is operational data: admin only, on every route.
 stockRouter.use(authenticate, requireRole('admin'));
 
-const FILTERS = new Set(['all', 'low', 'out']);
+const FILTERS = new Set(['all', 'low', 'out', 'inactive']);
 
 // GET /stock — one row per sellable SKU (plain product or variant)
 stockRouter.get('/', async (req, res, next) => {
   try {
     const filter = FILTERS.has(String(req.query.filter))
-      ? (req.query.filter as 'all' | 'low' | 'out')
+      ? (req.query.filter as 'all' | 'low' | 'out' | 'inactive')
       : 'all';
     res.json(
       await stockService.listStock({

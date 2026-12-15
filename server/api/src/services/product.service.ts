@@ -365,6 +365,12 @@ export async function listProducts(opts: {
   limit?: number;
   includeInactive?: boolean; // admin only
   /**
+   * Admin catalogue only, and only together with includeInactive.
+   * 'active' or 'inactive' narrows the list; anything else keeps both.
+   * The public list ignores this and always forces active = TRUE.
+   */
+  status?: 'active' | 'inactive';
+  /**
    * Include seed/QA rows (`checkup%`). Off everywhere by default: the reports,
    * the stock screen and the sitemap all exclude them, so the admin catalogue —
    * which does want inactive drafts — must not pick them up as a side effect.
@@ -382,6 +388,10 @@ export async function listProducts(opts: {
   let i = 1;
 
   if (!opts.includeInactive) {
+    conditions.push(`p.active = TRUE`);
+  } else if (opts.status === 'inactive') {
+    conditions.push(`p.active = FALSE`);
+  } else if (opts.status === 'active') {
     conditions.push(`p.active = TRUE`);
   }
   // Two separate decisions. They used to share one flag, so asking for inactive

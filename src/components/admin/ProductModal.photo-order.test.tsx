@@ -120,6 +120,29 @@ describe('ProductModal — ordem das fotos', () => {
     expect(payload.images).toEqual(['https://example.com/b.jpg', 'https://example.com/a.jpg'])
   })
 
+  it('reordering photos keeps the form scroll where it was', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    renderEdit(
+      listing([
+        'https://example.com/a.jpg',
+        'https://example.com/b.jpg',
+        'https://example.com/c.jpg',
+      ]),
+    )
+    fireEvent.click(screen.getByRole('tab', { name: /Fotos e vídeos/ }))
+    const move = screen.getByRole('button', { name: 'Pôr foto 3 como primeira' })
+    const scroller = move.closest('.overflow-y-auto') as HTMLElement
+    expect(scroller).toBeTruthy()
+    scroller.scrollTop = 240
+    fireEvent.click(move)
+    expect(scroller.isConnected).toBe(true)
+    expect(scroller.scrollTop).toBe(240)
+    expect(screen.getByRole('button', { name: 'Pôr foto 2 como primeira' }).closest('.overflow-y-auto')).toBe(
+      scroller,
+    )
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
   it('steps one photo to the right', () => {
     const product = listing([
       'https://example.com/a.jpg',

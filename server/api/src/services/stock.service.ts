@@ -161,8 +161,8 @@ export async function recordOrderMovements(
 
 export interface ListStockOptions {
   search?: string;
-  /** 'all' (default), 'low' (running out or empty) or 'out' (empty only). */
-  filter?: 'all' | 'low' | 'out';
+  /** 'all' (default), 'low', 'out', or 'inactive' (hidden SKUs only). */
+  filter?: 'all' | 'low' | 'out' | 'inactive';
   includeInactive?: boolean;
   page?: number;
   limit?: number;
@@ -183,7 +183,11 @@ export async function listStock(opts: ListStockOptions = {}): Promise<{
   const params: unknown[] = [];
   let i = 1;
 
-  if (!opts.includeInactive) {
+  // Inactive is its own list and does not need includeInactive.
+  // The other filters keep hiding inactive rows unless that flag is set.
+  if (opts.filter === 'inactive') {
+    conditions.push(`s.active = FALSE`);
+  } else if (!opts.includeInactive) {
     conditions.push(`s.active = TRUE`);
   }
   conditions.push(`s.product_name NOT ILIKE 'checkup%'`);

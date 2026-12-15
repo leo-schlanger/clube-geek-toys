@@ -32,6 +32,7 @@ const FILTERS: { id: StockFilter; label: string }[] = [
   { id: 'all', label: 'Todos' },
   { id: 'low', label: 'Acabando' },
   { id: 'out', label: 'Esgotados' },
+  { id: 'inactive', label: 'Inativos' },
 ]
 
 export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
@@ -42,7 +43,9 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<StockFilter>(
-    initialFilter === 'low' || initialFilter === 'out' ? initialFilter : 'all'
+    initialFilter === 'low' || initialFilter === 'out' || initialFilter === 'inactive'
+      ? initialFilter
+      : 'all'
   )
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
@@ -213,7 +216,9 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
               ? 'Nenhum item esgotado'
               : filter === 'low'
                 ? 'Nenhum item acabando'
-                : 'Nenhum item no estoque'}
+                : filter === 'inactive'
+                  ? 'Nenhum produto inativo'
+                  : 'Nenhum item no estoque'}
           </p>
         </div>
       )}
@@ -276,7 +281,7 @@ export function StockTab({ initialFilter }: { initialFilter?: string } = {}) {
               className="pl-10"
             />
           </div>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar estoque">
             {FILTERS.map((f) => (
               <Button
                 key={f.id}

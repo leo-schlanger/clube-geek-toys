@@ -62,6 +62,10 @@ productRouter.get('/admin/catalog', authenticate, requireRole('admin'), async (r
       page: req.query.page ? Number(req.query.page) : undefined,
       limit: req.query.limit ? Number(req.query.limit) : undefined,
       includeInactive: true,
+      status:
+        req.query.status === 'active' || req.query.status === 'inactive'
+          ? req.query.status
+          : undefined,
       wholesaleOnly: req.query.wholesale === 'true',
       sort: productService.parseProductSort(req.query.sort),
       includeStats: req.query.stats === 'true',

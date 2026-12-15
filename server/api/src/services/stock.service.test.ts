@@ -186,6 +186,21 @@ describe('listing', () => {
     expect(result).toMatchObject({ total: 2, page: 2, limit: 200, summary: { out: 1, low: 0, ok: 1 } });
   });
 
+  it('lists only inactive rows and still summarises the active ones', async () => {
+    queryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+      .mockResolvedValueOnce({ rows: [{ out: 1, low: 2, ok: 3 }] });
+    const result = await listStock({ filter: 'inactive' });
+    const [dataSql] = queryMock.mock.calls[0];
+    const [summarySql] = queryMock.mock.calls[2];
+    expect(dataSql).toContain('s.active = FALSE');
+    expect(dataSql).not.toContain('s.active = TRUE');
+    expect(summarySql).toContain('s.active = TRUE');
+    expect(summarySql).not.toContain('s.active = FALSE');
+    expect(result.summary).toEqual({ out: 1, low: 2, ok: 3 });
+  });
+
   it('shows only empty items, including inactive ones when asked', async () => {
     queryMock
       .mockResolvedValueOnce({ rows: [] })

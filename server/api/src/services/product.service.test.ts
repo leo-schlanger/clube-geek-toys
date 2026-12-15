@@ -409,6 +409,29 @@ describe('listProducts — o que a vitrine esconde e o que o painel precisa ver'
     const sql = await whereOf({ includeInactive: true, includeSeed: true });
     expect(sql).not.toContain("checkup%");
   });
+
+  it('com includeInactive, status inactive fica só nos desativados', async () => {
+    const sql = await whereOf({ includeInactive: true, status: 'inactive' });
+    expect(sql).toContain('p.active = FALSE');
+    expect(sql).not.toContain('p.active = TRUE');
+  });
+
+  it('com includeInactive, status active fica só nos ativos', async () => {
+    const sql = await whereOf({ includeInactive: true, status: 'active' });
+    expect(sql).toContain('p.active = TRUE');
+    expect(sql).not.toContain('p.active = FALSE');
+  });
+
+  it('status na vitrine não solta inativo, e um valor estranho no painel não filtra', async () => {
+    const shop = await whereOf({ status: 'inactive' });
+    expect(shop).toContain('p.active = TRUE');
+    expect(shop).not.toContain('p.active = FALSE');
+
+    query.mockClear();
+    const weird = await whereOf({ includeInactive: true, status: 'nope' as 'active' });
+    expect(weird).not.toContain('p.active = TRUE');
+    expect(weird).not.toContain('p.active = FALSE');
+  });
 });
 
 describe('link previews — what WhatsApp shows for a shared link', () => {

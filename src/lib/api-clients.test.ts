@@ -42,6 +42,9 @@ describe('stock client', () => {
 
     await stock.listStock({ filter: 'all' })
     expect(api.get).toHaveBeenLastCalledWith('/stock')
+
+    await stock.listStock({ filter: 'inactive' })
+    expect(api.get).toHaveBeenLastCalledWith('/stock?filter=inactive')
   })
 
   it('returns an empty page instead of throwing when the API fails', async () => {

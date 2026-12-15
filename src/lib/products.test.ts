@@ -180,7 +180,25 @@ describe('products API client', () => {
     const [path, opts] = mockedApi.get.mock.calls[0]
     expect(path).toMatch(/^\/products\/admin\/catalog\?/)
     expect(path).toMatch(/page=2/)
+    expect(path).not.toMatch(/status=/)
     expect(opts).toBeUndefined()
+  })
+
+  it('adminListProducts sends status; the public list never does', async () => {
+    mockedApi.get.mockResolvedValue({
+      data: { products: [], total: 0, page: 1, limit: 25 },
+      status: 200,
+    })
+    await adminListProducts({ status: 'inactive' })
+    expect(mockedApi.get.mock.calls[0][0]).toMatch(/\/products\/admin\/catalog\?/)
+    expect(mockedApi.get.mock.calls[0][0]).toMatch(/status=inactive/)
+
+    await listProducts({ status: 'active', search: 'card' })
+    const publicPath = String(mockedApi.get.mock.calls[1][0])
+    expect(publicPath.startsWith('/products?') || publicPath.startsWith('/products/')).toBe(true)
+    expect(publicPath).not.toMatch(/admin\/catalog/)
+    expect(publicPath).not.toMatch(/status=/)
+    expect(publicPath).toMatch(/search=card/)
   })
 
   it('uploadProductImages uses FormData request', async () => {

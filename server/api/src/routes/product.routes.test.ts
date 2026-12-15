@@ -131,7 +131,7 @@ describe('public reads', () => {
     expect(svc.listCategories).toHaveBeenCalledWith(false);
 
     svc.listProducts.mockResolvedValue({ products: [], total: 0 });
-    await api.get('/?category=kpop&search=bts&featured=true&page=2&limit=12&channel=wholesale&stats=true&sort=price_asc');
+    await api.get('/?category=kpop&search=bts&featured=true&page=2&limit=12&channel=wholesale&stats=true&sort=price_asc&status=inactive');
     expect(svc.listProducts).toHaveBeenCalledWith(
       expect.objectContaining({
         category: 'kpop',
@@ -145,6 +145,8 @@ describe('public reads', () => {
         sort: 'price_asc',
       })
     );
+    const publicList = svc.listProducts.mock.calls.at(-1)?.[0] as { status?: string };
+    expect(publicList.status).toBeUndefined();
 
     svc.getProductBySlug.mockResolvedValue({ id: PID, slug: 'holder' });
     expect((await api.get('/holder')).body).toEqual({ id: PID, slug: 'holder' });
@@ -247,8 +249,24 @@ describe('admin catalogue and categories', () => {
     svc.listProducts.mockResolvedValue({ products: [], total: 0 });
     await api.get('/admin/catalog?wholesale=true', { as: 'admin' });
     expect(svc.listProducts).toHaveBeenCalledWith(
-      expect.objectContaining({ includeInactive: true, wholesaleOnly: true })
+      expect.objectContaining({ includeInactive: true, wholesaleOnly: true, status: undefined })
     );
+  });
+
+  it('narrows the admin catalogue with status and ignores an unknown value', async () => {
+    svc.listProducts.mockResolvedValue({ products: [], total: 0 });
+    await api.get('/admin/catalog?status=inactive', { as: 'admin' });
+    expect(svc.listProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ includeInactive: true, status: 'inactive' })
+    );
+    await api.get('/admin/catalog?status=active', { as: 'admin' });
+    expect(svc.listProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ includeInactive: true, status: 'active' })
+    );
+    await api.get('/admin/catalog?status=nope', { as: 'admin' });
+    const last = svc.listProducts.mock.calls.at(-1)?.[0] as { status?: string; includeInactive?: boolean };
+    expect(last.includeInactive).toBe(true);
+    expect(last.status).toBeUndefined();
     svc.listCategoriesForAdmin.mockResolvedValue([{ id: CAT }]);
     expect((await api.get('/categories/all', { as: 'admin' })).body).toEqual({ categories: [{ id: CAT }] });
   });
