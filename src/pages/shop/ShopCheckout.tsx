@@ -913,14 +913,16 @@ export default function ShopCheckout() {
                       <span className="tabular-nums">{formatCurrency(order.subtotal)}</span>
                     </div>
                     {order.discount > 0 && (
-                      <div className="flex justify-between text-green-700 dark:text-green-600">
-                        <span>
+                      <div className="flex items-start justify-between gap-3 text-green-700 dark:text-green-600">
+                        <span className="min-w-0">
                           {describeDiscountReason(
                             order.discountReason,
                             order.storeCreditApplied ?? 0
                           )}
                         </span>
-                        <span className="tabular-nums">-{formatCurrency(order.discount)}</span>
+                        <span className="shrink-0 whitespace-nowrap tabular-nums">
+                          -{formatCurrency(order.discount)}
+                        </span>
                       </div>
                     )}
                     {(order.storeCreditApplied ?? 0) > 0 && (
@@ -953,13 +955,13 @@ export default function ShopCheckout() {
                       <span className="tabular-nums">{formatCurrency(subtotal)}</span>
                     </div>
                     {discount.amount > 0 && (
-                      <div className="flex items-center justify-between text-green-700 dark:text-green-600">
+                      <div className="flex items-start justify-between gap-3 text-green-700 dark:text-green-600">
                         {discount.reason === 'member_10' ? (
                           <MemberDiscountBadge />
                         ) : (
-                          <span className="text-sm font-medium">{discount.label}</span>
+                          <span className="min-w-0 text-sm font-medium">{discount.label}</span>
                         )}
-                        <span className="tabular-nums">
+                        <span className="shrink-0 whitespace-nowrap tabular-nums">
                           -{formatCurrency(discount.amount)}
                         </span>
                       </div>

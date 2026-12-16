@@ -162,9 +162,11 @@ export function CartDrawer({
                 </div>
                 {discount.amount > 0 && (
                   <>
-                    <div className="flex justify-between text-green-700 dark:text-green-600">
-                      <span>{discount.label}</span>
-                      <span className="tabular-nums">-{formatCurrency(discount.amount)}</span>
+                    <div className="flex items-start justify-between gap-3 text-green-700 dark:text-green-600">
+                      <span className="min-w-0">{discount.label}</span>
+                      <span className="shrink-0 whitespace-nowrap tabular-nums">
+                        -{formatCurrency(discount.amount)}
+                      </span>
                     </div>
                     <div className="flex justify-between font-semibold">
                       <span>Total estimado</span>

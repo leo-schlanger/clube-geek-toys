@@ -154,15 +154,15 @@ export default function Cart() {
 
                     {discount.amount > 0 ? (
                       <>
-                        <div className="flex items-center justify-between text-green-700 dark:text-green-600">
-                          <span className="flex items-center gap-1.5">
+                        <div className="flex items-start justify-between gap-3 text-green-700 dark:text-green-600">
+                          <span className="flex min-w-0 items-center gap-1.5">
                             {discount.reason === 'member_10' ? (
                               <MemberDiscountBadge />
                             ) : (
-                              <span className="text-sm font-medium">{discount.label}</span>
+                              <span className="min-w-0 text-sm font-medium">{discount.label}</span>
                             )}
                           </span>
-                          <span className="tabular-nums">
+                          <span className="shrink-0 whitespace-nowrap tabular-nums">
                             -{formatCurrency(discount.amount)}
                           </span>
                         </div>
