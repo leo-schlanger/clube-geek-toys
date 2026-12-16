@@ -29,9 +29,29 @@ describe('CouponField', () => {
     fireEvent.click(screen.getByRole('button', { name: /aplicar/i }))
 
     await waitFor(() => {
-      expect(onApply).toHaveBeenCalledWith({ code: 'VERAO20', percent: 20 })
+      expect(onApply).toHaveBeenCalledWith({ code: 'VERAO20', percent: 20, stacks: false })
     })
     expect(checkCouponMock).toHaveBeenCalledWith('VERAO20', 100, 'laura@example.com')
+  })
+
+  it('passes on a coupon that sums with the discount already applied', async () => {
+    checkCouponMock.mockResolvedValue({
+      valid: true,
+      code: 'DIANA5%OFF',
+      percent: 5,
+      stacks: true,
+      description: null,
+    })
+    const onApply = vi.fn()
+
+    render(<CouponField subtotal={100} applied={null} onApply={onApply} />)
+    open()
+    fireEvent.change(screen.getByLabelText(/código do cupom/i), { target: { value: 'DIANA5%OFF' } })
+    fireEvent.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    await waitFor(() => {
+      expect(onApply).toHaveBeenCalledWith({ code: 'DIANA5%OFF', percent: 5, stacks: true })
+    })
   })
 
   it('shows why a code was refused, and applies nothing', async () => {

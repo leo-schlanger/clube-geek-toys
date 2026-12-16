@@ -57,6 +57,7 @@ const EMPTY_FORM = {
   code: '',
   description: '',
   percent: '',
+  stacks: 'no',
   endsAt: '',
   maxUses: '',
   maxUsesPerCustomer: '',
@@ -124,6 +125,7 @@ export function CouponsTab() {
         code,
         description: form.description.trim() || null,
         percent,
+        stacks: form.stacks === 'yes',
         // A date with no time means "up to the end of that day" to a person, so
         // send the end of it rather than midnight, which would expire the
         // coupon a full day early.
@@ -140,6 +142,20 @@ export function CouponsTab() {
       toast.error(errorMessage(error, 'Erro ao criar o cupom'))
     }
     setSaving(false)
+  }
+
+  async function handleStacks(coupon: Coupon, stacks: boolean) {
+    if (stacks === (coupon.stacks === true)) return
+    setBusyId(coupon.id)
+    try {
+      await updateCoupon(coupon.id, { stacks })
+      toast.success(stacks ? `${coupon.code} passa a somar` : `${coupon.code} deixa de somar`)
+      void fetchCoupons()
+    } catch (error) {
+      reportAdminError('coupon.stacks', error)
+      toast.error(errorMessage(error, 'Erro ao mudar o cupom'))
+    }
+    setBusyId(null)
   }
 
   async function handleToggle(coupon: Coupon) {
@@ -188,8 +204,9 @@ export function CouponsTab() {
             Novo cupom
           </CardTitle>
           <CardDescription>
-            Só um desconto vale por pedido — o maior entre cupom, desconto do site e desconto de
-            membro. O desconto do site fica em Configurações.
+            Por padrão o cupom não soma: vale o maior entre ele, o desconto do site e o de membro.
+            Em «Soma», o percentual do cupom entra por cima do desconto que já vale. O desconto do
+            site e o de membro continuam sem somar entre si. O do site fica em Configurações.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -207,7 +224,7 @@ export function CouponsTab() {
                 spellCheck={false}
               />
               <p className="text-xs text-muted-foreground">
-                Letras, números e hífen. Até {MAX_COUPON_CODE_LENGTH} caracteres.
+                Letras, números, hífen e %. Até {MAX_COUPON_CODE_LENGTH} caracteres.
               </p>
             </div>
             <div className="space-y-2">
@@ -224,6 +241,22 @@ export function CouponsTab() {
                 onChange={(e) => update('percent', e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="coupon-stacks">Com os outros descontos</Label>
+            <select
+              id="coupon-stacks"
+              value={form.stacks}
+              onChange={(e) => update('stacks', e.target.value)}
+              className="h-11 w-full rounded-md border bg-background px-2 text-sm"
+            >
+              <option value="no">Não soma</option>
+              <option value="yes">Soma</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Não soma: vale o maior. Soma: este percentual entra por cima do desconto que já vale.
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -344,6 +377,16 @@ export function CouponsTab() {
                       {c.maxUsesPerCustomer != null && ` · ${c.maxUsesPerCustomer}x por pessoa`}
                       {c.minSubtotal != null && ` · mín. ${formatCurrency(c.minSubtotal)}`}
                     </p>
+                    <select
+                      aria-label={`Como o cupom ${c.code} combina`}
+                      value={c.stacks ? 'yes' : 'no'}
+                      disabled={busyId === c.id}
+                      onChange={(e) => void handleStacks(c, e.target.value === 'yes')}
+                      className="mt-2 h-11 w-full rounded-md border bg-background px-2 text-sm"
+                    >
+                      <option value="no">Não soma</option>
+                      <option value="yes">Soma</option>
+                    </select>
                     <div className="mt-3 flex gap-2">
                       <Button
                         size="sm"
@@ -412,6 +455,16 @@ export function CouponsTab() {
                           {c.minSubtotal != null && (
                             <div>mín. {formatCurrency(c.minSubtotal)}</div>
                           )}
+                          <select
+                            aria-label={`Como o cupom ${c.code} combina`}
+                            value={c.stacks ? 'yes' : 'no'}
+                            disabled={busyId === c.id}
+                            onChange={(e) => void handleStacks(c, e.target.value === 'yes')}
+                            className="mt-1 h-9 rounded-md border bg-background px-2 text-sm"
+                          >
+                            <option value="no">Não soma</option>
+                            <option value="yes">Soma</option>
+                          </select>
                         </td>
                         <td className="px-4 py-4">
                           <Badge variant={status.variant}>{status.label}</Badge>

@@ -75,6 +75,7 @@ promoRouter.post(
         valid: true,
         code: check.coupon.code,
         percent: check.coupon.percent,
+        stacks: check.coupon.stacks,
         description: check.coupon.description,
       });
     } catch (err) {
@@ -95,11 +96,13 @@ const couponSchema = z.object({
     .string()
     .min(3)
     .max(promoService.MAX_COUPON_CODE_LENGTH)
-    // Letters and digits only: the code travels inside `discount_reason`, and a
-    // separator there would be indistinguishable from the `+store_credit` join.
-    .regex(/^[A-Za-z0-9-]+$/, 'Use apenas letras, números e hífen.'),
+    // The code travels inside `discount_reason`. `%` is a character a campaign
+    // code may contain; `+` stays forbidden so it cannot be confused with the
+    // `+store_credit` join.
+    .regex(/^[A-Za-z0-9%-]+$/, 'Use apenas letras, números, hífen e %.'),
   description: z.string().max(200).optional().nullable(),
   percent: z.number().positive().max(90),
+  stacks: z.boolean().optional(),
   active: z.boolean().optional(),
   startsAt: isoDate.optional().nullable(),
   endsAt: isoDate.optional().nullable(),

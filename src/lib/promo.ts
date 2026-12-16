@@ -30,7 +30,7 @@ export async function getShopPromo(): Promise<ShopPromo> {
 }
 
 export type CouponCheck =
-  | { valid: true; code: string; percent: number; description: string | null }
+  | { valid: true; code: string; percent: number; stacks?: boolean; description: string | null }
   | { valid: false; code: string; message: string }
 
 /**
@@ -66,6 +66,8 @@ export interface Coupon {
   code: string
   description: string | null
   percent: number
+  /** Added on top of the discount that already applies. Absent means no. */
+  stacks?: boolean
   active: boolean
   startsAt: string | null
   endsAt: string | null
@@ -81,6 +83,7 @@ export interface CouponInput {
   code: string
   description?: string | null
   percent: number
+  stacks?: boolean
   active?: boolean
   startsAt?: string | null
   endsAt?: string | null

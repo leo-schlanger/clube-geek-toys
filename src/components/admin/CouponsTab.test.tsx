@@ -50,6 +50,25 @@ async function renderTab(list: Coupon[] = []) {
 beforeEach(() => vi.clearAllMocks())
 
 describe('CouponsTab', () => {
+  it('starts filled with não soma and can create one that sums', async () => {
+    mocks.createCoupon.mockResolvedValue(coupon())
+    await renderTab()
+    const mode = screen.getByLabelText('Com os outros descontos')
+    expect(mode).toHaveValue('no')
+    expect(screen.getByText(/Por padrão o cupom não soma/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Código'), { target: { value: 'DIANA5%OFF' } })
+    fireEvent.change(screen.getByLabelText('Desconto (%)'), { target: { value: '5' } })
+    fireEvent.change(mode, { target: { value: 'yes' } })
+    fireEvent.click(screen.getByRole('button', { name: /Criar cupom/ }))
+
+    await waitFor(() =>
+      expect(mocks.createCoupon).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'DIANA5%OFF', percent: 5, stacks: true }),
+      ),
+    )
+  })
+
   it('creates a coupon with the code upper-cased and empty limits as null', async () => {
     mocks.createCoupon.mockResolvedValue(coupon())
     await renderTab()
@@ -69,6 +88,7 @@ describe('CouponsTab', () => {
         maxUses: 100,
         maxUsesPerCustomer: null,
         minSubtotal: null,
+        stacks: false,
       })
     )
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Cupom VERAO20 criado')

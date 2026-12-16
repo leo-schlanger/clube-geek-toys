@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { resolveShopDiscount, formatPercent, applyShopPromo, shelfBadgeText, shelfOffer } from './shop-discount'
+import {
+  resolveShopDiscount,
+  formatPercent,
+  applyShopPromo,
+  shelfBadgeText,
+  shelfOffer,
+  describeDiscountReason,
+} from './shop-discount'
 
 const PROMO_5 = { enabled: true, percent: 5 }
 const PROMO_OFF = { enabled: false, percent: 5 }
@@ -57,6 +64,33 @@ describe('resolveShopDiscount', () => {
     expect(result.label).toBe('Cupom VERAO30 (30%)')
   })
 
+  it('adds a summing coupon on top of the site discount', () => {
+    expect(
+      resolveShopDiscount({
+        subtotal: 100,
+        promo: PROMO_5,
+        coupon: { code: 'diana5%off', percent: 5, stacks: true },
+      })
+    ).toMatchObject({
+      percent: 10,
+      amount: 10,
+      total: 90,
+      reason: 'stacked',
+      label: 'Desconto do site (5%) + cupom DIANA5%OFF (5%)',
+    })
+  })
+
+  it('adds a summing coupon on top of the member discount', () => {
+    expect(
+      resolveShopDiscount({
+        subtotal: 100,
+        isMember: true,
+        promo: PROMO_5,
+        coupon: { code: 'DIANA5%OFF', percent: 5, stacks: true },
+      })
+    ).toMatchObject({ percent: 15, amount: 15, total: 85, reason: 'stacked' })
+  })
+
   it('ignores a coupon worth nothing', () => {
     expect(
       resolveShopDiscount({ subtotal: 100, promo: PROMO_5, coupon: { code: 'X', percent: 0 } })
@@ -109,6 +143,25 @@ describe('resolveShopDiscount', () => {
       expect(resolveShopDiscount({ subtotal: -50, promo: PROMO_5 }).total).toBe(0)
       expect(resolveShopDiscount({ subtotal: Number.NaN, promo: PROMO_5 }).total).toBe(0)
     })
+  })
+})
+
+describe('describeDiscountReason', () => {
+  it('names a summing coupon next to the site discount', () => {
+    expect(describeDiscountReason('online+coupon_DIANA5%OFF')).toBe(
+      'Desconto do site + cupom DIANA5%OFF'
+    )
+  })
+
+  it('names a summing coupon next to the club discount', () => {
+    expect(describeDiscountReason('member_10+coupon_DIANA5%OFF')).toBe(
+      'Desconto clube (10%) + cupom DIANA5%OFF'
+    )
+  })
+
+  it('keeps store credit as its own line when it shares the reason', () => {
+    expect(describeDiscountReason('member_10+store_credit', 8)).toBe('Descontos')
+    expect(describeDiscountReason('store_credit')).toBe('Crédito de avaliação')
   })
 })
 

@@ -38,13 +38,11 @@ import { notify } from './notification.service.js';
 import {
   checkCoupon,
   claimCoupon,
-  couponReason,
   getShopPromo,
-  pickBestDiscount,
   recordRedemption,
   releaseCoupon,
   releaseCouponForOrder,
-  retailDiscountCandidates,
+  resolveRetailDiscount,
 } from './promo.service.js';
 import { moduleLogger } from '../config/logger.js';
 import { TODAY_RIO_SQL } from '../utils/club-date.js';
@@ -434,7 +432,7 @@ export async function createOrder(input: CreateOrderInput, user?: JwtPayload): P
    *  path knows whether there is a use to hand back. */
   let couponClaimedId: string | null = null;
   let couponDiscountAmount = 0;
-  let appliedCoupon: { id: string; code: string; percent: number } | null = null;
+  let appliedCoupon: { id: string; code: string; percent: number; stacks: boolean } | null = null;
   try {
     await client.query('BEGIN');
 
@@ -582,16 +580,14 @@ export async function createOrder(input: CreateOrderInput, user?: JwtPayload): P
         id: check.coupon.id,
         code: check.coupon.code,
         percent: check.coupon.percent,
+        stacks: check.coupon.stacks === true,
       };
     }
 
-    // Discounts. Exactly one is applied, ever.
-    //
-    // Wholesale replaces the whole set with its own 25%; that channel never
-    // sees a coupon or the online promotion. On retail, the member discount,
-    // the online promotion and the coupon are candidates and the **largest
-    // one wins** — the customer pays the best price on offer and the order
-    // still explains itself with one short `discount_reason`.
+    // Wholesale replaces the whole set with its own 25% and never sees a
+    // coupon. On retail, member and the site promotion do not stack with
+    // each other: the largest wins. A coupon joins that contest unless it
+    // is marked to sum, in which case its percent is added on top.
     let baseDiscount: number;
     let baseReason: string | null;
 
@@ -599,21 +595,20 @@ export async function createOrder(input: CreateOrderInput, user?: JwtPayload): P
       baseDiscount = round2(subtotal * WHOLESALE_SHOP_DISCOUNT);
       baseReason = baseDiscount > 0 ? 'wholesale_25' : null;
     } else {
-      const best = pickBestDiscount(
-        retailDiscountCandidates({
-          isMember: memberId != null,
-          promo: shopPromo,
-          couponPercent: appliedCoupon?.percent ?? null,
-          couponCode: appliedCoupon?.code ?? null,
-        })
-      );
-      baseDiscount = best ? round2(subtotal * (best.percent / 100)) : 0;
-      baseReason = best && baseDiscount > 0 ? best.reason : null;
+      const resolved = resolveRetailDiscount({
+        isMember: memberId != null,
+        promo: shopPromo,
+        couponPercent: appliedCoupon?.percent ?? null,
+        couponCode: appliedCoupon?.code ?? null,
+        couponStacks: appliedCoupon?.stacks ?? false,
+      });
+      baseDiscount = resolved ? round2(subtotal * (resolved.percent / 100)) : 0;
+      baseReason = resolved && baseDiscount > 0 ? resolved.reason : null;
 
-      // The coupon only gets taken when it is the one that actually paid.
-      // Burning a use for a code that lost to the member discount would spend
-      // a single-use coupon on nothing.
-      if (appliedCoupon && baseReason === couponReason(appliedCoupon.code)) {
+      // Taken only when the code changed the price. A coupon that lost the
+      // contest (or that stacking could not add because the cap was already
+      // full) must not burn a single use.
+      if (appliedCoupon && resolved?.couponApplied && baseDiscount > 0) {
         const claimed = await claimCoupon(client, appliedCoupon.id);
         if (!claimed) {
           throw new AppError(
@@ -623,7 +618,8 @@ export async function createOrder(input: CreateOrderInput, user?: JwtPayload): P
           );
         }
         couponClaimedId = appliedCoupon.id;
-        couponDiscountAmount = baseDiscount;
+        const baseOnly = round2(subtotal * (resolved.basePercent / 100));
+        couponDiscountAmount = round2(baseDiscount - baseOnly);
       }
     }
     const goodsAfterDiscount = round2(subtotal - baseDiscount);

@@ -4,8 +4,9 @@
  * The shop moved a whole shelf from "Música" to "K-pop" one product at a time.
  * What these tests protect is the safety of doing it in one shot: the action
  * only ever reaches the products actually ticked, it asks before firing, and a
- * selection never survives a change of the list underneath it — a tick that
- * outlives its row is a product being edited off-screen.
+ * selection does not survive a new search. A page turn keeps the ticks: the
+ * same catalogue, another slice. The header tick adds or removes only the
+ * page on screen.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -145,6 +146,37 @@ describe('ProductsTab — categoria em massa', () => {
     expect(screen.queryByRole('status', { name: 'Carregando' })).not.toBeInTheDocument()
     release({ products: PRODUCTS, total: 2 })
     await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 640))
+  })
+
+  it('keeps ticks across pages and applies them together', async () => {
+    const page2 = [
+      makeProduct({ id: 'p3', name: 'Caneca Stray Kids' }),
+      makeProduct({ id: 'p4', name: 'Boné Aespa' }),
+    ]
+    mockedList.mockImplementation(async (query) => {
+      const page = (query as { page?: number }).page
+      if (page === 2) return { products: page2, total: 50 } as never
+      return { products: PRODUCTS, total: 50 } as never
+    })
+    await renderTab()
+    fireEvent.click(screen.getByLabelText('Selecionar Photocard BTS'))
+    fireEvent.click(screen.getByTitle('Próxima página'))
+
+    await waitFor(() => expect(screen.getByText('Caneca Stray Kids')).toBeInTheDocument())
+    expect(screen.getByText('1 selecionado(s)')).toBeInTheDocument()
+    expect(screen.getByText('1 de outra página. A ação vale para todos.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('Selecionar todos os produtos desta página'))
+    expect(screen.getByText('3 selecionado(s)')).toBeInTheDocument()
+    expect(screen.getByText('1 de outra página. A ação vale para todos.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'c-kpop' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+
+    await waitFor(() =>
+      expect(mockedBulk).toHaveBeenCalledWith(['p1', 'p3', 'p4'], ['c-kpop'], 'replace'),
+    )
+    await waitFor(() => expect(screen.queryByText(/selecionado\(s\)/)).not.toBeInTheDocument())
   })
 
   it('drops the selection when the list is reloaded', async () => {

@@ -112,17 +112,17 @@ Default embalagem se produto sem peso: **300 g · 16×11×6 cm**.
 
 ### Canais de pedido
 
-| `orders.channel`   | Quem compra                      | Desconto                                 |
-| ------------------ | -------------------------------- | ---------------------------------------- |
-| `retail` (default) | Convidado ou membro logado       | 0, `member_10`, `online` ou `coupon_XXX` |
-| `wholesale`        | JWT + conta atacado **approved** | `wholesale_25`                           |
+| `orders.channel`   | Quem compra                      | Desconto                                                                                       |
+| ------------------ | -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `retail` (default) | Convidado ou membro logado       | 0, `member_10`, `online`, `coupon_XXX`, ou a soma `online+coupon_XXX` / `member_10+coupon_XXX` |
+| `wholesale`        | JWT + conta atacado **approved** | `wholesale_25`                                                                                 |
 
-## Descontos — só um vale por pedido
+## Descontos — o maior vale, e o cupom só soma se estiver marcado
 
-`orders` tem **uma** coluna `discount` e **um** `discount_reason`, e o atacado já
-funcionava como "25% no lugar de, nunca em cima de, o `member_10`". A promoção do
-site e os cupons entram nessa mesma disputa em vez de abrirem uma segunda vaga de
-desconto: **o maior vence**.
+`orders` tem **uma** coluna `discount` e **um** `discount_reason`. No varejo, o
+desconto de membro e o do site não somam: **o maior vence**. Um cupom entra nessa
+disputa, salvo quando está marcado para somar — aí o percentual dele entra por
+cima de quem venceu. O atacado continua 25% no lugar de tudo, inclusive do cupom.
 
 | Candidato        | `discount_reason` | De onde vem                                |
 | ---------------- | ----------------- | ------------------------------------------ |
@@ -177,15 +177,19 @@ atacado nunca vê a promoção.
 
 Tabelas `coupons` e `coupon_redemptions` (criadas no `ensure-schema`).
 
-- **Código até 20 caracteres.** `discount_reason` é `VARCHAR(40)` e a string mais
-  longa que este fluxo escreve é `coupon_<CÓDIGO>+store_credit`. Um código maior
-  seria truncado pelo Postgres e o pedido deixaria de dizer qual cupom o pagou.
+- **Código até 20 caracteres.** `discount_reason` é `VARCHAR(80)`. A string mais
+  longa que este fluxo escreve é `member_10+coupon_<CÓDIGO>+store_credit`. Um
+  código maior seria truncado pelo Postgres e o pedido deixaria de dizer qual
+  cupom o pagou.
 - **`POST /promo/coupon-check`** (público, rate-limited) é só um palpite para o
   checkout mostrar o valor. Quem manda é `claimCoupon`, dentro da transação do
   pedido: o `UPDATE ... WHERE used_count < max_uses` é o que impede duas pessoas
   de gastarem o último uso ao mesmo tempo.
-- **O uso só é gasto se o cupom venceu a disputa.** Um código de uso único que
-  perdeu para o `member_10` não é queimado à toa.
+- **O uso só é gasto se o cupom mudou o preço.** Sem «Soma», um código que
+  perdeu para o `member_10` ou para o desconto do site não é queimado. Com
+  «Soma», o percentual do cupom entra por cima do desconto que já venceu
+  (site ou membro, o maior dos dois) e o uso é gasto. O padrão do cadastro é
+  não somar. Atacado continua sem cupom. O teto dos dois juntos é 90%.
 - **Limite por pessoa** conta usuário logado _ou_ e-mail — a loja aceita pedido
   de convidado, e contar só quem loga tornaria o limite contornável.
 - Cobrança que falha devolve o uso (`releaseCoupon`).

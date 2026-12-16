@@ -42,7 +42,7 @@ export function CouponField({ subtotal, email, applied, onApply, beaten }: Coupo
       onApply(null)
       return
     }
-    onApply({ code: result.code, percent: result.percent })
+    onApply({ code: result.code, percent: result.percent, stacks: result.stacks === true })
     setCode('')
     setOpen(false)
   }

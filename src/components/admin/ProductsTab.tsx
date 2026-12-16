@@ -59,6 +59,11 @@ export function ProductsTab() {
   // to the top. Search, sort, page and the status filter may do that.
   // Save, create, deactivate, delete and bulk keep the list and this offset.
   const restoreScrollY = useRef<number | null>(null)
+  // Page turns keep the ticks: the same catalogue, another slice. Search,
+  // sort, status and page size change which products the list is, so those
+  // drop the selection. A tick must not ride into a different query.
+  const catalogQuery = `${sort}\0${debouncedSearch}\0${pageSize}\0${statusFilter}`
+  const catalogQueryRef = useRef(catalogQuery)
 
   // After the list redraws, so a saved offset wins over a jump to the top.
   useLayoutEffect(() => {
@@ -68,7 +73,14 @@ export function ProductsTab() {
     if (y > 0) window.scrollTo(0, y)
   })
 
-  const fetchProducts = useCallback(async (opts?: { keepPlace?: boolean }) => {
+  useEffect(() => {
+    if (catalogQueryRef.current === catalogQuery) return
+    catalogQueryRef.current = catalogQuery
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- drop ticks when the catalogue query changes
+    setSelected(new Set())
+  }, [catalogQuery])
+
+  const fetchProducts = useCallback(async (opts?: { keepPlace?: boolean; clearSelection?: boolean }) => {
     const place = opts?.keepPlace ? window.scrollY : null
     if (!opts?.keepPlace) setLoading(true)
     try {
@@ -85,10 +97,9 @@ export function ProductsTab() {
       ])
       setProducts(productsResult.products)
       setTotal(productsResult.total)
-      // The ticks belong to the rows that were on screen. Keeping them across a
-      // search, a sort or a page turn would apply the action to products the
-      // person can no longer see.
-      setSelected(new Set())
+      // After the rows are in, so a same-array reload still paints and the
+      // saved scroll offset is applied. A new Set is a new state value.
+      if (opts?.clearSelection) setSelected(new Set())
       if (productsResult.missingPhotoCount != null) {
         setMissingPhotoCount(productsResult.missingPhotoCount)
       }
@@ -125,6 +136,12 @@ export function ProductsTab() {
       try {
         await deleteProduct(product.id)
         toast.success('Produto desativado: saiu da loja. Para tirar da lista, use Excluir.')
+        setSelected((current) => {
+          if (!current.has(product.id)) return current
+          const next = new Set(current)
+          next.delete(product.id)
+          return next
+        })
         fetchProducts({ keepPlace: true })
       } catch (error) {
         reportAdminError('product.deactivate', error)
@@ -148,6 +165,12 @@ export function ProductsTab() {
       try {
         await deleteProductPermanently(product.id)
         toast.success('Produto excluído')
+        setSelected((current) => {
+          if (!current.has(product.id)) return current
+          const next = new Set(current)
+          next.delete(product.id)
+          return next
+        })
         fetchProducts({ keepPlace: true })
       } catch (error) {
         // A 409 is the expected refusal (active, sold, customer content): the
@@ -200,9 +223,19 @@ export function ProductsTab() {
   }
 
   const allSelected = products.length > 0 && products.every((p) => selected.has(p.id))
+  const selectedOnPage = products.filter((p) => selected.has(p.id)).length
+  const selectedOffPage = selected.size - selectedOnPage
 
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(products.map((p) => p.id)))
+    setSelected((current) => {
+      const next = new Set(current)
+      if (allSelected) {
+        for (const product of products) next.delete(product.id)
+      } else {
+        for (const product of products) next.add(product.id)
+      }
+      return next
+    })
   }
 
   const handleBulkCategory = useCallback(async () => {
@@ -221,7 +254,7 @@ export function ProductsTab() {
       const updated = await bulkSetProductCategories([...selected], [bulkCategory], bulkMode)
       toast.success(`${updated} produto(s) atualizados`)
       setBulkCategory('')
-      fetchProducts({ keepPlace: true })
+      fetchProducts({ keepPlace: true, clearSelection: true })
     } catch (error) {
       reportAdminError('product.bulk_categories', error)
       toast.error(errorMessage(error, 'Erro ao atualizar categorias'))
@@ -339,9 +372,18 @@ export function ProductsTab() {
             with search in normal panel use. */}
         {selected.size > 0 && (
           <div className="mt-3 flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 sm:flex-row sm:items-center">
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <FolderTree className="h-4 w-4 text-primary" />
-              {selected.size} selecionado(s)
+            <span className="flex flex-col gap-0.5 text-sm font-medium">
+              <span className="flex items-center gap-2">
+                <FolderTree className="h-4 w-4 text-primary" />
+                {selected.size} selecionado(s)
+              </span>
+              {selectedOffPage > 0 && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  {selectedOffPage === 1
+                    ? '1 de outra página. A ação vale para todos.'
+                    : `${selectedOffPage} de outras páginas. A ação vale para todos.`}
+                </span>
+              )}
             </span>
             <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
               <select

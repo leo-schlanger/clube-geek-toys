@@ -21,7 +21,9 @@ const {
   claimCoupon,
   couponReason,
   normalizeCouponCode,
+  resolveRetailDiscount,
   MAX_COUPON_CODE_LENGTH,
+  DISCOUNT_REASON_MAX_LENGTH,
 } = await import('./promo.service.js');
 
 const OFF = { enabled: false, percent: 0, bannerEnabled: false, bannerText: '' };
@@ -157,14 +159,100 @@ describe('retailDiscountCandidates', () => {
   });
 
   /**
-   * `orders.discount_reason` is VARCHAR(40) and the longest string this can
-   * write is `coupon_<CODE>+store_credit`. A code past the cap would be
-   * truncated by Postgres and the order would stop naming the coupon that paid
-   * for it — which is why the column caps codes at 20.
+   * The longest string this can write is
+   * `member_10+coupon_<CODE>+store_credit`. A code past the cap would be
+   * truncated by Postgres and the order would stop naming the coupon.
    */
   it('the longest reason it can write still fits the column', () => {
     const code = 'A'.repeat(MAX_COUPON_CODE_LENGTH);
-    expect(`${couponReason(code)}+store_credit`.length).toBeLessThanOrEqual(40);
+    const reason = `member_10+${couponReason(code)}+store_credit`;
+    expect(reason.length).toBeLessThanOrEqual(DISCOUNT_REASON_MAX_LENGTH);
+  });
+});
+
+describe('resolveRetailDiscount', () => {
+  const promo5 = { enabled: true, percent: 5, bannerEnabled: false, bannerText: '' };
+  const off = { enabled: false, percent: 0, bannerEnabled: false, bannerText: '' };
+
+  it('keeps a coupon in the contest when it does not sum', () => {
+    expect(
+      resolveRetailDiscount({
+        isMember: false,
+        promo: promo5,
+        couponCode: 'VERAO20',
+        couponPercent: 20,
+        couponStacks: false,
+      })
+    ).toMatchObject({ percent: 20, reason: 'coupon_VERAO20', couponApplied: true, basePercent: 0 });
+  });
+
+  it('does not spend a coupon that ties with the site discount', () => {
+    expect(
+      resolveRetailDiscount({
+        isMember: false,
+        promo: promo5,
+        couponCode: 'DIANA5%OFF',
+        couponPercent: 5,
+      })
+    ).toMatchObject({ percent: 5, reason: 'online', couponApplied: false });
+  });
+
+  it('adds a summing coupon on top of the site discount', () => {
+    expect(
+      resolveRetailDiscount({
+        isMember: false,
+        promo: promo5,
+        couponCode: 'DIANA5%OFF',
+        couponPercent: 5,
+        couponStacks: true,
+      })
+    ).toMatchObject({
+      percent: 10,
+      basePercent: 5,
+      reason: 'online+coupon_DIANA5%OFF',
+      couponApplied: true,
+    });
+  });
+
+  it('adds a summing coupon on top of the member discount', () => {
+    expect(
+      resolveRetailDiscount({
+        isMember: true,
+        promo: promo5,
+        couponCode: 'DIANA5%OFF',
+        couponPercent: 5,
+        couponStacks: true,
+      })
+    ).toMatchObject({
+      percent: 15,
+      basePercent: 10,
+      reason: 'member_10+coupon_DIANA5%OFF',
+      couponApplied: true,
+    });
+  });
+
+  it('sums on its own when nothing else applies', () => {
+    expect(
+      resolveRetailDiscount({
+        isMember: false,
+        promo: off,
+        couponCode: 'DIANA5%OFF',
+        couponPercent: 5,
+        couponStacks: true,
+      })
+    ).toMatchObject({ percent: 5, basePercent: 0, reason: 'coupon_DIANA5%OFF', couponApplied: true });
+  });
+
+  it('stops the combined percent at 90', () => {
+    expect(
+      resolveRetailDiscount({
+        isMember: true,
+        promo: off,
+        couponCode: 'ALTO',
+        couponPercent: 85,
+        couponStacks: true,
+      })?.percent
+    ).toBe(90);
   });
 });
 

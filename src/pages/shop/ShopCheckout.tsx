@@ -971,7 +971,9 @@ export default function ShopCheckout() {
                       onApply={setAppliedCoupon}
                       beaten={
                         appliedCoupon != null &&
+                        appliedCoupon.stacks !== true &&
                         discount.reason !== 'coupon' &&
+                        discount.reason !== 'stacked' &&
                         discount.label != null
                           ? discount.label
                           : null

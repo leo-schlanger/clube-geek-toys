@@ -1153,6 +1153,23 @@ const STEPS: SchemaStep[] = [
     },
   },
   {
+    name: "Coupon stacks — add on top of the winning retail discount",
+    run: async () => {
+      // Default false: a coupon stays a candidate in the "largest wins"
+      // contest. True means its percent is added to that winner.
+      await query(`
+        ALTER TABLE coupons
+          ADD COLUMN IF NOT EXISTS stacks BOOLEAN NOT NULL DEFAULT FALSE
+      `);
+      // `member_10+coupon_<20>+store_credit` is 50 characters. VARCHAR(40)
+      // would cut the code off the order.
+      await query(`
+        ALTER TABLE orders
+          ALTER COLUMN discount_reason TYPE VARCHAR(80)
+      `);
+    },
+  },
+  {
     name: "Pagar.me provider columns (migration 034)",
     run: async () => {
       // Additive only. The Stripe columns stay so charges made before the

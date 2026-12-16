@@ -7,21 +7,30 @@ import { MEMBER_SHOP_DISCOUNT, MEMBER_DISCOUNT_REASON } from '../types/index.js'
 /**
  * Shop promotions: the online-channel discount and the coupon codes.
  *
- * ## Only one discount is ever applied
+ * ## Which discount is applied
  *
- * `orders` carries a single `discount` and a single `discount_reason`, and the
- * wholesale channel already worked as "25% instead of, never on top of, the
- * member 10%". This keeps that invariant: member, online promotion and coupon
- * are three *candidates* and the largest one wins. Nothing stacks, so the
- * customer always pays the best price on offer and the panel can still explain
- * any order's price with one short string.
+ * `orders` carries a single `discount` and a single `discount_reason`. The
+ * wholesale channel replaces the whole set with its own 25%. On retail, the
+ * member discount and the online promotion are candidates and the largest
+ * wins: they never stack with each other.
+ *
+ * A coupon joins that contest **unless** `stacks` is set. The default is off,
+ * so a coupon is just another candidate and the largest one wins. With
+ * `stacks` on, the coupon's own percent is added on top of whichever of those
+ * two won (or on its own, when neither did). The combined percent stops at 90.
  *
  * Store credit is not a candidate — it is money the customer already owns, and
  * it is applied on top of whichever discount won (see `order.service`).
  */
 
-/** Longest code that survives `orders.discount_reason` (VARCHAR(40)). */
+/** Longest code that survives `orders.discount_reason`. */
 export const MAX_COUPON_CODE_LENGTH = 20;
+
+/**
+ * `orders.discount_reason` width. The longest value this flow writes is
+ * `member_10+coupon_<CODE>+store_credit`.
+ */
+export const DISCOUNT_REASON_MAX_LENGTH = 80;
 
 export const ONLINE_DISCOUNT_REASON = 'online';
 
@@ -132,6 +141,73 @@ export function retailDiscountCandidates(opts: {
   return candidates;
 }
 
+export interface ResolvedRetailDiscount {
+  /** Percentage points written on the order, already capped at 90. */
+  percent: number;
+  /** Points that were already going to apply before this coupon. */
+  basePercent: number;
+  reason: string;
+  /** The coupon changed the price, so its use is taken. */
+  couponApplied: boolean;
+}
+
+/**
+ * Retail price rule.
+ *
+ * `couponStacks` false (the default): the coupon is one more candidate and
+ * the largest wins. `couponStacks` true: its percent is added to the winner
+ * of the other candidates. Member and the site promotion still do not add to
+ * each other.
+ */
+export function resolveRetailDiscount(opts: {
+  isMember: boolean;
+  promo: ShopPromo;
+  couponPercent?: number | null;
+  couponCode?: string | null;
+  couponStacks?: boolean;
+}): ResolvedRetailDiscount | null {
+  const couponPercent =
+    opts.couponPercent != null && opts.couponPercent > 0 ? Math.min(90, opts.couponPercent) : 0;
+  const code = opts.couponCode?.trim() ? opts.couponCode : null;
+  const stacks = opts.couponStacks === true && couponPercent > 0 && code != null;
+
+  const base = pickBestDiscount(
+    retailDiscountCandidates({
+      isMember: opts.isMember,
+      promo: opts.promo,
+      couponPercent: stacks ? null : couponPercent,
+      couponCode: stacks ? null : code,
+    })
+  );
+
+  if (!stacks) {
+    if (!base) return null;
+    const couponApplied = code != null && couponPercent > 0 && base.reason === couponReason(code);
+    return {
+      percent: base.percent,
+      basePercent: couponApplied ? 0 : base.percent,
+      reason: base.reason,
+      couponApplied,
+    };
+  }
+
+  const basePercent = base?.percent ?? 0;
+  const combined = Math.min(90, basePercent + couponPercent);
+  if (combined <= 0) return null;
+  const couponApplied = combined > basePercent;
+  const reason = !couponApplied
+    ? base!.reason
+    : base
+      ? `${base.reason}+${couponReason(code)}`
+      : couponReason(code);
+  return {
+    percent: combined,
+    basePercent,
+    reason,
+    couponApplied,
+  };
+}
+
 // ─── Coupons ─────────────────────────────────────────────────────────────────
 
 export interface Coupon {
@@ -139,6 +215,8 @@ export interface Coupon {
   code: string;
   description: string | null;
   percent: number;
+  /** When true, this percent is added on top of the discount that already won. */
+  stacks: boolean;
   active: boolean;
   startsAt: string | null;
   endsAt: string | null;
@@ -156,6 +234,7 @@ function mapCoupon(row: pg.QueryResultRow): Coupon {
     code: row.code,
     description: row.description,
     percent: parseFloat(row.percent),
+    stacks: row.stacks === true,
     active: row.active,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
@@ -183,6 +262,7 @@ export interface CouponInput {
   code: string;
   description?: string | null;
   percent: number;
+  stacks?: boolean;
   active?: boolean;
   startsAt?: string | null;
   endsAt?: string | null;
@@ -198,14 +278,15 @@ export async function createCoupon(data: CouponInput): Promise<Coupon> {
     throw new AppError(409, `Já existe um cupom com o código "${code}".`, 'COUPON_CODE_TAKEN');
   }
   const result = await query(
-    `INSERT INTO coupons (code, description, percent, active, starts_at, ends_at,
+    `INSERT INTO coupons (code, description, percent, stacks, active, starts_at, ends_at,
                           max_uses, max_uses_per_customer, min_subtotal)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING *`,
     [
       code,
       data.description ?? null,
       data.percent,
+      data.stacks === true,
       data.active ?? true,
       data.startsAt ?? null,
       data.endsAt ?? null,
@@ -221,6 +302,7 @@ export async function updateCoupon(id: string, data: Partial<CouponInput>): Prom
   const fieldMap: Record<string, string> = {
     description: 'description',
     percent: 'percent',
+    stacks: 'stacks',
     active: 'active',
     startsAt: 'starts_at',
     endsAt: 'ends_at',

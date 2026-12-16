@@ -1568,6 +1568,28 @@ describe('createOrder — cupons', () => {
     });
   });
 
+  it('adds a summing coupon on top of the site discount and records only its share', async () => {
+    shopPromoMock.mockResolvedValue({
+      enabled: true,
+      percent: 5,
+      bannerEnabled: false,
+      bannerText: '',
+    });
+    couponFound({ code: 'DIANA5%OFF', percent: 5, stacks: true });
+    setupTx({ products: [product({ price: '100.00' })] });
+
+    await createOrder(baseInput({ couponCode: 'DIANA5%OFF' }));
+
+    const v = insertedOrderValues();
+    expect(v[COL.discount]).toBe(10);
+    expect(v[COL.discountReason]).toBe('online+coupon_DIANA5%OFF');
+    expect(claimCouponMock).toHaveBeenCalledWith(expect.anything(), 'c1');
+    expect(recordRedemptionMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ couponId: 'c1', discountAmount: 5 })
+    );
+  });
+
   it('ignores a coupon sent on the wholesale channel', async () => {
     couponFound({ percent: 80 });
     approvedAccountMock.mockResolvedValue({ id: 'w1', cnpj: '19131243000197' });

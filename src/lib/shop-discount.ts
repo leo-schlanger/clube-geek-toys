@@ -15,10 +15,10 @@ import { MEMBER_SHOP_DISCOUNT, WHOLESALE_SHOP_DISCOUNT } from '../types'
  *
  * ## The rule
  *
- * Exactly one discount applies. Wholesale replaces the whole set with its own
- * 25%; on retail the member discount, the online promotion and a coupon are
- * candidates and **the largest wins**. Nothing stacks, so the customer always
- * pays the best price on offer.
+ * Wholesale replaces the whole set with its own 25%. On retail the member
+ * discount and the online promotion do not stack: the largest wins. A coupon
+ * joins that contest unless `stacks` is set, in which case its percent is
+ * added on top of the winner. The default is off.
  */
 
 export interface ShopPromoLike {
@@ -31,6 +31,8 @@ export interface AppliedCouponLike {
   code: string
   /** Percentage points, 0–90. */
   percent: number
+  /** Added on top of the discount that already applies. Default off. */
+  stacks?: boolean
 }
 
 export interface ShopDiscountInput {
@@ -52,7 +54,7 @@ export interface ShopDiscountResult {
   /** What to print next to the discount line, or null when there is none. */
   label: string | null
   /** Machine-readable winner, matching the server's `discount_reason`. */
-  reason: 'wholesale_25' | 'member_10' | 'online' | 'coupon' | null
+  reason: 'wholesale_25' | 'member_10' | 'online' | 'coupon' | 'stacked' | null
 }
 
 const NOTHING: ShopDiscountResult = {
@@ -103,10 +105,19 @@ export function resolveShopDiscount(input: ShopDiscountInput): ShopDiscountResul
       reason: 'online',
     })
   }
-  if (input.coupon && input.coupon.percent > 0) {
+  const coupon =
+    input.coupon && input.coupon.percent > 0
+      ? {
+          code: input.coupon.code.toUpperCase(),
+          percent: Math.min(90, input.coupon.percent),
+          stacks: input.coupon.stacks === true,
+        }
+      : null
+
+  if (coupon && !coupon.stacks) {
     candidates.push({
-      percent: input.coupon.percent,
-      label: `Cupom ${input.coupon.code.toUpperCase()} (${formatPercent(input.coupon.percent)}%)`,
+      percent: coupon.percent,
+      label: `Cupom ${coupon.code} (${formatPercent(coupon.percent)}%)`,
       reason: 'coupon',
     })
   }
@@ -115,6 +126,23 @@ export function resolveShopDiscount(input: ShopDiscountInput): ShopDiscountResul
   for (const c of candidates) {
     if (!best || c.percent > best.percent) best = c
   }
+
+  if (coupon?.stacks) {
+    const basePercent = best?.percent ?? 0
+    const combined = Math.min(90, basePercent + coupon.percent)
+    if (combined > basePercent) {
+      const amount = round2(subtotal * (combined / 100))
+      const couponLabel = `cupom ${coupon.code} (${formatPercent(coupon.percent)}%)`
+      return {
+        percent: combined,
+        amount,
+        total: round2(subtotal - amount),
+        label: best ? `${best.label} + ${couponLabel}` : `Cupom ${coupon.code} (${formatPercent(coupon.percent)}%)`,
+        reason: best ? 'stacked' : 'coupon',
+      }
+    }
+  }
+
   if (!best) return { ...NOTHING, total: subtotal }
 
   const amount = round2(subtotal * (best.percent / 100))
@@ -146,15 +174,29 @@ export function describeDiscountReason(
 ): string {
   if (!reason) return 'Desconto'
 
-  // `<base>+store_credit`: two things in one line, so name neither.
-  if (storeCreditApplied > 0 && reason.includes('+')) return 'Descontos'
-  if (reason === 'store_credit') return 'Crédito de avaliação'
+  const tokens = reason.split('+')
+  const hasCreditToken = tokens.includes('store_credit')
+  const couponToken = tokens.find((token) => token.startsWith('coupon_'))
+  const base = tokens.find((token) => token !== 'store_credit' && !token.startsWith('coupon_'))
 
-  const base = reason.split('+')[0]
+  // Credit plus anything else is more than one thing on the line. The amount
+  // is what the checkout actually applied; a reason that only mentions credit
+  // still names it when that amount was not passed.
+  if (hasCreditToken && storeCreditApplied > 0 && (base || couponToken)) return 'Descontos'
+  if (hasCreditToken && !base && !couponToken) return 'Crédito de avaliação'
+
+  const couponName = couponToken ? couponToken.slice('coupon_'.length) : null
+  if (base && couponName) {
+    if (base === 'member_10') {
+      return `Desconto clube (${Math.round(MEMBER_SHOP_DISCOUNT * 100)}%) + cupom ${couponName}`
+    }
+    if (base === 'online') return `Desconto do site + cupom ${couponName}`
+    return `Desconto + cupom ${couponName}`
+  }
   if (base === 'wholesale_25') return 'Desconto atacado (25%)'
   if (base === 'member_10') return `Desconto clube (${Math.round(MEMBER_SHOP_DISCOUNT * 100)}%)`
   if (base === 'online') return 'Desconto do site'
-  if (base.startsWith('coupon_')) return `Cupom ${base.slice('coupon_'.length)}`
+  if (couponName) return `Cupom ${couponName}`
   return 'Desconto'
 }
 
