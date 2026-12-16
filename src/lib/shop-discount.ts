@@ -191,3 +191,60 @@ export function applyShopPromo(
     percent,
   }
 }
+
+/**
+ * The price, the crossed-out number and the badge, as one claim.
+ *
+ * A "preço de" is an older price. The site percent comes off the selling
+ * price, not off that older number. Printing "−5%" next to R$ 99,90 while
+ * charging R$ 66,40 (5% off R$ 69,90) names a 5% discount and gives about
+ * 33%. The site percent is printed only beside the selling price it came
+ * off. The older price, when it is higher still, is a separate "de" with
+ * no percent of its own. The reais stay what the checkout charges.
+ */
+export type ShelfOffer =
+  | { kind: 'plain'; pay: number }
+  | { kind: 'site'; pay: number; strike: number; percent: number; was: number | null }
+  | { kind: 'markdown'; pay: number; strike: number; percent: number }
+
+export function shelfOffer(input: {
+  listPrice: number
+  compareAt?: number | null
+  promo?: ShopPromoLike | null
+}): ShelfOffer {
+  const list = Number.isFinite(input.listPrice) && input.listPrice > 0 ? input.listPrice : 0
+  if (list <= 0) return { kind: 'plain', pay: 0 }
+
+  const promo = applyShopPromo(list, input.promo)
+  const pay = promo?.price ?? round2(list)
+  const compare = input.compareAt
+  const older =
+    compare != null && Number.isFinite(compare) && compare > list && compare > pay
+      ? round2(compare)
+      : null
+
+  if (promo && promo.listPrice > pay) {
+    // The older price stays visible, but not as the base of this percent.
+    return {
+      kind: 'site',
+      pay,
+      strike: promo.listPrice,
+      percent: promo.percent,
+      was: older != null && older > promo.listPrice ? older : null,
+    }
+  }
+
+  if (older != null) {
+    const percent = Math.round((1 - pay / older) * 1000) / 10
+    if (percent > 0) return { kind: 'markdown', pay, strike: older, percent }
+  }
+
+  return { kind: 'plain', pay }
+}
+
+/** Badge copy for `shelfOffer`. Null when there is nothing to explain. */
+export function shelfBadgeText(offer: ShelfOffer): string | null {
+  if (offer.kind === 'plain') return null
+  if (offer.kind === 'site') return `−${formatPercent(offer.percent)}% no site`
+  return `−${formatPercent(offer.percent)}%`
+}

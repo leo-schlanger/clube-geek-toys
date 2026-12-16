@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveShopDiscount, formatPercent, applyShopPromo } from './shop-discount'
+import { resolveShopDiscount, formatPercent, applyShopPromo, shelfBadgeText, shelfOffer } from './shop-discount'
 
 const PROMO_5 = { enabled: true, percent: 5 }
 const PROMO_OFF = { enabled: false, percent: 5 }
@@ -166,5 +166,54 @@ describe('applyShopPromo', () => {
       listPrice: 100,
       percent: 90,
     })
+  })
+})
+
+describe('shelfOffer', () => {
+  // The site percent is allowed next to the selling price it came off.
+  it('names the site percent when that is the whole discount', () => {
+    const offer = shelfOffer({ listPrice: 69.9, promo: PROMO_5 })
+    expect(offer).toEqual({ kind: 'site', pay: 66.4, strike: 69.9, percent: 5, was: null })
+    expect(shelfBadgeText(offer)).toBe('−5% no site')
+  })
+
+  // 5% of R$ 99,90 is R$ 94,90. The page charged R$ 66,40 (5% off the R$ 69,90
+  // selling price) and still printed "−5%" beside R$ 99,90. The 5% stays on
+  // R$ 69,90; R$ 99,90 is only the older price, with no percent of its own.
+  it('does not treat the older price as the base of the site percent', () => {
+    const offer = shelfOffer({ listPrice: 69.9, compareAt: 99.9, promo: PROMO_5 })
+    expect(offer).toEqual({
+      kind: 'site',
+      pay: 66.4,
+      strike: 69.9,
+      percent: 5,
+      was: 99.9,
+    })
+    expect(shelfBadgeText(offer)).toBe('−5% no site')
+    expect(offer.kind === 'site' && offer.strike).toBe(69.9)
+  })
+
+  it('keeps the compare-at cut when the site promo is off', () => {
+    const offer = shelfOffer({ listPrice: 69.9, compareAt: 99.9, promo: PROMO_OFF })
+    expect(offer).toMatchObject({ kind: 'markdown', pay: 69.9, strike: 99.9 })
+    expect(shelfBadgeText(offer)).toBe('−30%')
+  })
+
+  it('ignores a compare-at that is not above the selling price', () => {
+    expect(shelfOffer({ listPrice: 69.9, compareAt: 50, promo: PROMO_5 })).toEqual({
+      kind: 'site',
+      pay: 66.4,
+      strike: 69.9,
+      percent: 5,
+      was: null,
+    })
+  })
+
+  it('has nothing to badge on an unpriced product', () => {
+    expect(shelfOffer({ listPrice: 0, compareAt: 99.9, promo: PROMO_5 })).toEqual({
+      kind: 'plain',
+      pay: 0,
+    })
+    expect(shelfBadgeText({ kind: 'plain', pay: 0 })).toBeNull()
   })
 })

@@ -7,8 +7,8 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { formatCurrency, cn } from '../../lib/utils'
 import { useCart } from '../../contexts/CartContext'
-import { MEMBER_SHOP_DISCOUNT, WHOLESALE_SHOP_DISCOUNT } from '../../types'
-import { applyShopPromo, formatPercent } from '../../lib/shop-discount'
+import { WHOLESALE_SHOP_DISCOUNT } from '../../types'
+import { resolveShopDiscount, shelfBadgeText, shelfOffer } from '../../lib/shop-discount'
 import { useShopPromo } from '../../hooks/useShopPromo'
 import { MemberDiscountBadge } from './MemberDiscountBadge'
 import { SaveProductButton } from './SaveProductButton'
@@ -54,16 +54,24 @@ export function ProductCard({
   // A product left at R$ 0,00 has no price to charge, so it cannot be sold —
   // see `hasSellablePrice`. Shown, but not buyable.
   const unpriced = !hasSellablePrice(listPrice)
-  const sitePromo = isWholesale ? null : applyShopPromo(listPrice, promo)
-  // One struck price, not two: `compareAtPrice` is the older, higher number
-  // whenever the seller set one, and it is the one worth crossing out.
+  // Retail: one price, one strike, one badge that describes that pair.
+  // Wholesale keeps its own 25% and does not wear the site percent.
+  const retailOffer = isWholesale
+    ? null
+    : shelfOffer({ listPrice, compareAt: product.compareAtPrice, promo })
+  const shownPrice = retailOffer?.pay ?? listPrice
   const strikePrice =
-    onSale && !product.hasVariants
-      ? (product.compareAtPrice as number)
-      : (sitePromo?.listPrice ?? null)
+    retailOffer && retailOffer.kind !== 'plain'
+      ? retailOffer.strike
+      : onSale && !product.hasVariants
+        ? product.compareAtPrice
+        : null
+  const priceBadge = retailOffer ? shelfBadgeText(retailOffer) : null
 
-  // Off the list price, never off the promotional one — the two do not stack.
-  const memberPrice = product.price * (1 - MEMBER_SHOP_DISCOUNT)
+  // 10% off the selling price, same rounding as checkout. Hidden when that
+  // number is not below the price already on the card (a bigger site promo).
+  const memberPrice = resolveShopDiscount({ subtotal: listPrice, isMember: true }).total
+  const memberSavesMore = listPrice > 0 && memberPrice < shownPrice - 0.001
   const wholesalePrice = product.price * (1 - WHOLESALE_SHOP_DISCOUNT)
   const minQty = isWholesale ? Math.max(1, product.wholesaleMinQty ?? 1) : 1
   const href = isWholesale ? `/atacado/produto/${product.slug}` : `/produto/${product.slug}`
@@ -121,10 +129,8 @@ export function ProductCard({
         <div className="absolute left-2 top-2 flex flex-col gap-1">
           {product.featured && <Badge variant="club">Destaque</Badge>}
           {onSale && <Badge variant="destructive">Promo</Badge>}
-          {sitePromo && (
-            <Badge className="bg-accent text-accent-foreground">
-              −{formatPercent(sitePromo.percent)}% no site
-            </Badge>
+          {priceBadge && (
+            <Badge className="bg-accent text-accent-foreground">{priceBadge}</Badge>
           )}
           {isWholesale && (
             <Badge className="bg-primary text-primary-foreground">Atacado</Badge>
@@ -167,12 +173,18 @@ export function ProductCard({
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
             <span className="whitespace-nowrap text-lg font-bold text-foreground">
               {product.hasVariants && product.priceFrom != null
-                ? `a partir de ${formatCurrency(sitePromo?.price ?? product.priceFrom)}`
-                : formatCurrency(sitePromo?.price ?? product.price)}
+                ? `a partir de ${formatCurrency(shownPrice)}`
+                : formatCurrency(shownPrice)}
             </span>
             {strikePrice != null && (
               <span className="whitespace-nowrap text-sm text-muted-foreground line-through">
                 {formatCurrency(strikePrice)}
+              </span>
+            )}
+            {retailOffer?.kind === 'site' && retailOffer.was != null && (
+              <span className="w-full text-xs text-muted-foreground">
+                de{' '}
+                <span className="line-through">{formatCurrency(retailOffer.was)}</span>
               </span>
             )}
           </div>
@@ -195,18 +207,18 @@ export function ProductCard({
                 Atacadistas pagam {formatCurrency(wholesalePrice)}
               </span>
             )
-          ) : isMember ? (
+          ) : isMember && memberSavesMore ? (
             <div className="flex items-center gap-2">
               <MemberDiscountBadge />
               <span className="text-sm font-semibold text-green-700 dark:text-green-600">
                 {formatCurrency(memberPrice)}
               </span>
             </div>
-          ) : (
+          ) : !isMember && memberSavesMore ? (
             <span className="text-xs text-muted-foreground">
               Membros pagam {formatCurrency(memberPrice)}
             </span>
-          )}
+          ) : null}
 
           {isWholesale && minQty > 1 && (
             <span className="text-xs text-muted-foreground">Mín. {minQty} un.</span>

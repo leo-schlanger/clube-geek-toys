@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Product } from '../../types'
-import { MEMBER_SHOP_DISCOUNT, WHOLESALE_SHOP_DISCOUNT } from '../../types'
+import { WHOLESALE_SHOP_DISCOUNT } from '../../types'
 import {
   availableStock,
   getProductBySlug,
@@ -23,7 +23,12 @@ import {
   listRelatedProducts,
 } from '../../lib/products'
 import { formatCurrency, cn } from '../../lib/utils'
-import { applyShopPromo, formatPercent, type ShopPromoLike } from '../../lib/shop-discount'
+import {
+  resolveShopDiscount,
+  shelfBadgeText,
+  shelfOffer,
+  type ShopPromoLike,
+} from '../../lib/shop-discount'
 import { useShopPromo } from '../../hooks/useShopPromo'
 import { useCart } from '../../contexts/CartContext'
 import { useAuth } from '../../contexts/AuthContext'
@@ -236,10 +241,24 @@ export default function ProductDetail() {
   const unpriced = !hasSellablePrice(displayPrice)
   const compareAt = matched?.compareAtPrice ?? product?.compareAtPrice ?? null
   const onSale = compareAt != null && compareAt > displayPrice
-  // What the customer pays online. Wholesale prices itself; the member discount
-  // is worked out from the list price on its own line, because they do not stack.
-  const sitePromo = isWholesale ? null : applyShopPromo(displayPrice, promo)
-  const memberPrice = displayPrice * (1 - MEMBER_SHOP_DISCOUNT)
+  // What the customer pays online. The badge names the site percent only when
+  // the crossed price is the selling price that percent came off — a "preço de"
+  // is a different number, and the badge then states the real cut.
+  const retailOffer = isWholesale
+    ? null
+    : shelfOffer({ listPrice: displayPrice, compareAt, promo })
+  const shelfPay = retailOffer?.pay ?? displayPrice
+  const priceBadge = retailOffer ? shelfBadgeText(retailOffer) : null
+  const strike =
+    retailOffer && retailOffer.kind !== 'plain'
+      ? retailOffer.strike
+      : isWholesale && onSale && compareAt != null
+        ? compareAt
+        : null
+  // 10% off the selling price, same rounding as checkout. Not shown when the
+  // price already on screen is lower (the site promo won, and they do not stack).
+  const memberPrice = resolveShopDiscount({ subtotal: displayPrice, isMember: true }).total
+  const memberSavesMore = displayPrice > 0 && memberPrice < shelfPay - 0.001
   const wholesalePrice = displayPrice * (1 - WHOLESALE_SHOP_DISCOUNT)
   const minQty =
     isWholesale && product ? Math.max(1, product.wholesaleMinQty ?? 1) : 1
@@ -469,29 +488,31 @@ export default function ProductDetail() {
 
               <div className="mt-4">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="text-3xl font-bold">
-                    {formatCurrency(sitePromo?.price ?? displayPrice)}
-                  </span>
-                  {onSale && compareAt != null ? (
+                  <span className="text-3xl font-bold">{formatCurrency(shelfPay)}</span>
+                  {strike != null && (
                     <span className="text-lg text-muted-foreground line-through">
-                      {formatCurrency(compareAt)}
+                      {formatCurrency(strike)}
                     </span>
-                  ) : sitePromo ? (
-                    <span className="text-lg text-muted-foreground line-through">
-                      {formatCurrency(sitePromo.listPrice)}
+                  )}
+                  {priceBadge && (
+                    <Badge className="bg-accent text-accent-foreground">{priceBadge}</Badge>
+                  )}
+                  {retailOffer?.kind === 'site' && retailOffer.was != null && (
+                    <span className="w-full text-sm text-muted-foreground">
+                      de <span className="line-through">{formatCurrency(retailOffer.was)}</span>
                     </span>
-                  ) : null}
-                  {sitePromo && (
-                    <Badge className="bg-accent text-accent-foreground">
-                      −{formatPercent(sitePromo.percent)}% no site
-                    </Badge>
                   )}
                   {product.hasVariants && product.priceFrom != null && !matched && (
                     <span className="text-sm text-muted-foreground">
                       a partir de{' '}
                       {formatCurrency(
-                        applyShopPromo(product.priceFrom, isWholesale ? null : promo)?.price ??
-                          product.priceFrom
+                        isWholesale
+                          ? product.priceFrom
+                          : shelfOffer({
+                              listPrice: product.priceFrom,
+                              compareAt: product.compareAtPrice,
+                              promo,
+                            }).pay
                       )}
                     </span>
                   )}
@@ -502,7 +523,7 @@ export default function ProductDetail() {
                   selected={variantSel}
                   onChange={setVariantSel}
                   matched={matched}
-                  displayPrice={sitePromo?.price ?? displayPrice}
+                  displayPrice={shelfPay}
                 />
 
                 {isWholesale ? (
@@ -529,7 +550,7 @@ export default function ProductDetail() {
                       </span>
                     </Link>
                   )
-                ) : isMember ? (
+                ) : isMember && memberSavesMore ? (
                   <div className="mt-3 flex items-center gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2">
                     <MemberDiscountBadge />
                     <span className="text-sm">
@@ -537,7 +558,7 @@ export default function ProductDetail() {
                       <strong className="text-green-700 dark:text-green-600">{formatCurrency(memberPrice)}</strong>
                     </span>
                   </div>
-                ) : (
+                ) : memberSavesMore ? (
                   <div className="mt-3 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
                     <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     <span>
@@ -552,7 +573,7 @@ export default function ProductDetail() {
                       </Link>
                     </span>
                   </div>
-                )}
+                ) : null}
                 {(isMember || (isWholesale && isWholesaleApproved)) && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Desconto aplicado automaticamente no checkout.

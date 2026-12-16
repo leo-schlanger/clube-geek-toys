@@ -179,13 +179,30 @@ describe('ProductCard', () => {
     promoState.promo = { enabled: true, percent: 5, bannerEnabled: true, bannerText: '' }
     render(
       <MemoryRouter>
-        <ProductCard product={product} />
+        <ProductCard product={{ ...product, compareAtPrice: null }} />
       </MemoryRouter>
     )
     expect(screen.getByText(/95,00/)).toBeInTheDocument()
     expect(screen.getByText(/−5% no site/)).toBeInTheDocument()
     // Member preview stays 10% off the list price: the two never stack.
     expect(screen.getByText(/Membros pagam.*90,00/)).toBeInTheDocument()
+  })
+
+  // compare-at R$ 120 and a 5% site promo pay R$ 95. "−5%" beside R$ 120
+  // would claim a discount the card does not give (5% of 120 is 114).
+  it('keeps the site percent on the selling price when there is an older price', () => {
+    promoState.promo = { enabled: true, percent: 5, bannerEnabled: true, bannerText: '' }
+    render(
+      <MemoryRouter>
+        <ProductCard product={product} />
+      </MemoryRouter>
+    )
+    expect(screen.getByText(/95,00/)).toBeInTheDocument()
+    expect(screen.getByText(/100,00/)).toBeInTheDocument()
+    expect(screen.getByText(/−5% no site/)).toBeInTheDocument()
+    const older = screen.getByText(/120,00/)
+    expect(older.parentElement?.textContent).toMatch(/de/)
+    expect(older.parentElement?.textContent).not.toMatch(/no site/)
   })
 
   it('leaves the list price alone when there is no promotion', () => {

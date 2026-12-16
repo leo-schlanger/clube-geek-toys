@@ -212,6 +212,23 @@ describe('ProductDetail', () => {
     expect(screen.getByText(/−5% no site/)).toBeInTheDocument()
   })
 
+  // The NewJeans plush: selling price R$ 69,90, "de" R$ 99,90, site promo 5%.
+  // Checkout charges R$ 66,40. The page used to strike R$ 99,90 and say −5%,
+  // which reads as 5% of 99,90. That would be R$ 94,90.
+  it('applies the site percent to the selling price, not to the older price', async () => {
+    promoState.promo = { enabled: true, percent: 5, bannerEnabled: true, bannerText: '' }
+    mockedGet.mockResolvedValue({ ...product, price: 69.9, compareAtPrice: 99.9 })
+    renderPdp()
+    await waitFor(() => {
+      expect(screen.getByText(/66,40/)).toBeInTheDocument()
+    })
+    expect(screen.getByText(/69,90/)).toBeInTheDocument()
+    expect(screen.getByText(/−5% no site/)).toBeInTheDocument()
+    const older = screen.getByText(/99,90/)
+    expect(older.parentElement?.textContent).toMatch(/de/)
+    expect(older.parentElement?.textContent).not.toMatch(/no site/)
+  })
+
   it('shows not found when product missing', async () => {
     mockedGet.mockResolvedValue(null)
     renderPdp('missing')
