@@ -171,10 +171,11 @@ export function ProductCard({
 
         <div className="mt-1 flex flex-col gap-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
+            {product.hasVariants && product.priceFrom != null && (
+              <span className="w-full text-xs font-medium text-muted-foreground">a partir de</span>
+            )}
             <span className="whitespace-nowrap text-lg font-bold text-foreground">
-              {product.hasVariants && product.priceFrom != null
-                ? `a partir de ${formatCurrency(shownPrice)}`
-                : formatCurrency(shownPrice)}
+              {formatCurrency(shownPrice)}
             </span>
             {strikePrice != null && (
               <span className="whitespace-nowrap text-sm text-muted-foreground line-through">

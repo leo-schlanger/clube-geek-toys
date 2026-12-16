@@ -205,6 +205,25 @@ describe('ProductCard', () => {
     expect(older.parentElement?.textContent).not.toMatch(/no site/)
   })
 
+  // "a partir de R$ 66,40" as one nowrap string is wider than a 2-column
+  // phone card, so the cents were clipped (qa 16/12/2026). The label sits
+  // on its own line; the amount stays a single unbreakable price.
+  it('puts the variant floor label on its own line', () => {
+    promoState.promo = { enabled: true, percent: 5, bannerEnabled: false, bannerText: '' }
+    render(
+      <MemoryRouter>
+        <ProductCard
+          product={{ ...product, hasVariants: true, priceFrom: 69.9, price: 69.9, compareAtPrice: 99.9 }}
+        />
+      </MemoryRouter>
+    )
+    const label = screen.getByText('a partir de')
+    expect(label.className).toContain('w-full')
+    const pay = screen.getByText(/66,40/)
+    expect(pay.textContent).not.toMatch(/a partir/)
+    expect(pay.className).toContain('whitespace-nowrap')
+  })
+
   it('leaves the list price alone when there is no promotion', () => {
     render(
       <MemoryRouter>
