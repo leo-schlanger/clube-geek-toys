@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import Stripe from 'stripe';
 import { verifyWebhookEvent } from '../utils/stripe.js';
 import { processStripeEvent } from '../services/webhook.service.js';

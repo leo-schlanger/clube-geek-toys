@@ -1,4 +1,4 @@
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 export const defaultLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
