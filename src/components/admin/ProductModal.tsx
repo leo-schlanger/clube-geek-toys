@@ -1591,13 +1591,13 @@ export function ProductModal({
      */
     if (form.active) {
       const sellable = hasVariants
-        ? rows.some((r) => moneyOrNaN(r.price) > 0)
+        ? rows.some((r) => r.active !== false && moneyOrNaN(r.price) > 0)
         : price > 0;
       if (!sellable) {
         return fail(
           hasVariants ? "variacoes" : "basico",
           hasVariants
-            ? "Produto ativo precisa de pelo menos uma variação com preço acima de R$ 0,00."
+            ? "Produto ativo precisa de pelo menos uma variação ativa com preço acima de R$ 0,00."
             : "Produto ativo precisa de preço acima de R$ 0,00. Desmarque \"Ativo\" para deixá-lo como rascunho.",
         );
       }

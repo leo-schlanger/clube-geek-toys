@@ -314,11 +314,14 @@ export async function bulkSetProductCategories(
 }
 
 /**
- * Sellable = what the product modal demands before it saves a product as
- * active: a price above zero, or one variant priced above zero.
+ * Sellable = what the shop can sell and the product modal demands before it
+ * saves a product as active: a price above zero or, with variants, one active
+ * variant priced above zero (the shelf reads only active variants).
  */
-const SELLABLE_PRICE_SQL = `(p.price > 0 OR (COALESCE(p.has_variants, FALSE) AND EXISTS (
-    SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.price > 0)))`;
+const SELLABLE_PRICE_SQL = `(CASE WHEN COALESCE(p.has_variants, FALSE)
+    THEN EXISTS (SELECT 1 FROM product_variants v
+                  WHERE v.product_id = p.id AND v.active = TRUE AND v.price > 0)
+    ELSE p.price > 0 END)`;
 
 /**
  * Turns a selection on or off in one statement. Off is the same soft delete as

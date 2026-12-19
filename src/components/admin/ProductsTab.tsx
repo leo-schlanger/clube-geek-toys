@@ -31,6 +31,10 @@ type ModalState = { mode: 'create' | 'edit'; product: Product | null } | null
 
 type CatalogStatus = 'all' | 'active' | 'inactive'
 
+/** Same cap as the bulk routes (`productIds` max 200 in product.routes.ts). */
+const MAX_BULK_PRODUCTS = 200
+const BULK_LIMIT_MESSAGE = `Máximo de ${MAX_BULK_PRODUCTS} produtos por vez. Desmarque alguns e tente de novo.`
+
 const CATALOG_STATUS: { id: CatalogStatus; label: string }[] = [
   { id: 'all', label: 'Todos' },
   { id: 'active', label: 'Ativos' },
@@ -226,6 +230,7 @@ export function ProductsTab() {
   const allSelected = products.length > 0 && products.every((p) => selected.has(p.id))
   const selectedOnPage = products.filter((p) => selected.has(p.id)).length
   const selectedOffPage = selected.size - selectedOnPage
+  const overBulkLimit = selected.size > MAX_BULK_PRODUCTS
 
   function toggleAll() {
     setSelected((current) => {
@@ -241,6 +246,10 @@ export function ProductsTab() {
 
   const handleBulkCategory = useCallback(async () => {
     if (!bulkCategory || selected.size === 0) return
+    if (selected.size > MAX_BULK_PRODUCTS) {
+      toast.error(BULK_LIMIT_MESSAGE)
+      return
+    }
     const categoryName = categories.find((c) => c.id === bulkCategory)?.name ?? 'a categoria'
     const verb =
       bulkMode === 'replace'
@@ -268,6 +277,10 @@ export function ProductsTab() {
   const handleBulkActive = useCallback(
     async (active: boolean) => {
       if (selected.size === 0) return
+      if (selected.size > MAX_BULK_PRODUCTS) {
+        toast.error(BULK_LIMIT_MESSAGE)
+        return
+      }
       const n = selected.size
       const question = active
         ? `Ativar ${n} produto(s)? Eles voltam a aparecer na loja.`
@@ -417,8 +430,10 @@ export function ProductsTab() {
         {/* Bulk action bar — only with a selection, so it does not compete
             with search in normal panel use. */}
         {selected.size > 0 && (
-          <div className="mt-3 flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 sm:flex-row sm:items-center">
-            <span className="flex flex-col gap-0.5 text-sm font-medium">
+          // Wraps instead of a fixed row: next to the sidebar the content is
+          // narrow from 640 to ~1180 px and a single row ran off the page.
+          <div className="mt-3 flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <span className="flex min-w-0 flex-col gap-0.5 text-sm font-medium">
               <span className="flex items-center gap-2">
                 <FolderTree className="h-4 w-4 text-primary" />
                 {selected.size} selecionado(s)
@@ -430,13 +445,18 @@ export function ProductsTab() {
                     : `${selectedOffPage} de outras páginas. A ação vale para todos.`}
                 </span>
               )}
+              {overBulkLimit && (
+                <span role="alert" className="text-xs font-medium text-red-700 dark:text-red-400">
+                  Máximo de {MAX_BULK_PRODUCTS} por vez: desmarque {selected.size - MAX_BULK_PRODUCTS}.
+                </span>
+              )}
             </span>
-            <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-1 sm:basis-80 sm:flex-row sm:flex-wrap sm:items-center">
               <select
                 aria-label="Ação na categoria"
                 value={bulkMode}
                 onChange={(e) => setBulkMode(e.target.value as 'replace' | 'add' | 'remove')}
-                className="h-9 rounded-md border bg-background px-2 text-sm"
+                className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm"
               >
                 <option value="replace">Mover para</option>
                 <option value="add">Adicionar em</option>
@@ -446,7 +466,7 @@ export function ProductsTab() {
                 aria-label="Categoria"
                 value={bulkCategory}
                 onChange={(e) => setBulkCategory(e.target.value)}
-                className="h-9 rounded-md border bg-background px-2 text-sm sm:flex-1"
+                className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm sm:min-w-32 sm:flex-1"
               >
                 <option value="">Escolha a categoria…</option>
                 {categories.map((c) => (
@@ -455,12 +475,12 @@ export function ProductsTab() {
                   </option>
                 ))}
               </select>
-              <Button size="sm" onClick={handleBulkCategory} disabled={!bulkCategory || bulkSaving}>
+              <Button size="sm" onClick={handleBulkCategory} disabled={!bulkCategory || bulkSaving || overBulkLimit}>
                 {bulkSaving ? 'Aplicando…' : 'Aplicar'}
               </Button>
             </div>
             <div
-              className="grid grid-cols-3 gap-2 border-t border-primary/20 pt-3 sm:flex sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0"
+              className="grid min-w-0 grid-cols-3 gap-2 border-t border-primary/20 pt-3 sm:flex sm:flex-wrap sm:border-t-0 sm:pt-0"
               role="group"
               aria-label="Ativar ou desativar os selecionados"
             >
@@ -469,7 +489,7 @@ export function ProductsTab() {
                 variant="outline"
                 className="min-w-0 gap-1"
                 onClick={() => handleBulkActive(true)}
-                disabled={bulkSaving}
+                disabled={bulkSaving || overBulkLimit}
               >
                 <Eye className="h-4 w-4" />
                 Ativar
@@ -479,7 +499,7 @@ export function ProductsTab() {
                 variant="outline"
                 className="min-w-0 gap-1"
                 onClick={() => handleBulkActive(false)}
-                disabled={bulkSaving}
+                disabled={bulkSaving || overBulkLimit}
               >
                 <EyeOff className="h-4 w-4" />
                 Desativar

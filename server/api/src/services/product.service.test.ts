@@ -218,9 +218,11 @@ describe('bulkSetProductsActive', () => {
 
     expect(result).toEqual({ updated: 2, noPrice: 1, ids: ['p1', 'p2'] });
     const [update, count] = query.mock.calls.map((c) => String(c[0]));
-    expect(update).toContain('NOT $2::boolean OR (p.price > 0');
-    expect(update).toContain('v.price > 0');
-    expect(count).toContain('p.active IS NOT TRUE AND NOT (p.price > 0');
+    expect(update).toContain('NOT $2::boolean OR (CASE WHEN');
+    // Only an active variant sells: the shelf ignores inactive ones.
+    expect(update).toContain('v.active = TRUE AND v.price > 0');
+    expect(update).toContain('ELSE p.price > 0 END');
+    expect(count).toContain('p.active IS NOT TRUE AND NOT (CASE WHEN');
   });
 
   it('does not touch the database for an empty selection', async () => {

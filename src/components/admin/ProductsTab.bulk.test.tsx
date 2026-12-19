@@ -282,6 +282,36 @@ describe('ProductsTab — ativar e desativar em massa', () => {
     await waitFor(() => expect(mockedActive).toHaveBeenCalledWith(['p1', 'p3'], true))
   })
 
+  // The API caps a batch at 200 (400 otherwise); with 100 per page the
+  // selection can pass it, so the bar says so before any call.
+  it('blocks every bulk action past 200 and says the limit', async () => {
+    const many = Array.from({ length: 201 }, (_, i) => makeProduct({ id: `p${i}`, name: `Produto ${i}` }))
+    mockedList.mockResolvedValue({ products: many, total: 201 } as never)
+    mockedCategories.mockResolvedValue([{ id: 'c-kpop', name: 'K-pop' }] as never)
+    render(<ProductsTab />)
+    await waitFor(() => expect(screen.getByText('Produto 0')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Selecionar todos os produtos desta página'))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Máximo de 200 por vez: desmarque 1.')
+    const group = screen.getByRole('group', { name: 'Ativar ou desativar os selecionados' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+    fireEvent.click(within(group).getByRole('button', { name: 'Desativar' }))
+    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'c-kpop' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+    expect(within(group).getByRole('button', { name: 'Ativar' })).toBeDisabled()
+    expect(within(group).getByRole('button', { name: 'Desativar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeDisabled()
+    expect(mockedActive).not.toHaveBeenCalled()
+    expect(mockedBulk).not.toHaveBeenCalled()
+
+    // One off and it goes through.
+    fireEvent.click(screen.getByLabelText('Selecionar Produto 0'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+    await waitFor(() => expect(mockedActive).toHaveBeenCalledWith(expect.any(Array), true))
+    expect(mockedActive.mock.calls[0][0]).toHaveLength(200)
+  })
+
   it('steps back when the page it was on empties under the filter', async () => {
     // Page 2 of "Inativos" activated whole: the reload says there is one page.
     let calls = 0

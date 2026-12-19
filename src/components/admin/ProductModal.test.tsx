@@ -1178,6 +1178,37 @@ describe('ProductModal — preço com e sem variação', () => {
     variants: product.variants!.map((v) => ({ ...v, price: 0, stock: 0 })),
   }
 
+  // Same rule as the bulk "Ativar" (SELLABLE_PRICE_SQL): only an active
+  // variant sells, so an active product needs one priced above zero. Every
+  // combination of two SKUs (price 0/30 × active on/off).
+  const COMBOS = [0, 30].flatMap((p1) =>
+    [true, false].flatMap((a1) => [0, 30].flatMap((p2) => [true, false].map((a2) => [p1, a1, p2, a2] as const)))
+  )
+  it.each(COMBOS)('produto ativo, SKUs (%s, ativa %s) e (%s, ativa %s)', async (p1, a1, p2, a2) => {
+    const [v1, v2] = product.variants!
+    renderEdit({
+      ...product,
+      active: true,
+      variants: [
+        { ...v1, price: p1, active: a1 },
+        { ...v2, price: p2, active: a2 },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }))
+
+    const sellable = (a1 && p1 > 0) || (a2 && p2 > 0)
+    if (sellable) {
+      await waitFor(() => expect(mockedUpdate).toHaveBeenCalled())
+    } else {
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          'Produto ativo precisa de pelo menos uma variação ativa com preço acima de R$ 0,00.'
+        )
+      )
+      expect(mockedUpdate).not.toHaveBeenCalled()
+    }
+  })
+
   it('com variações a R$ 0,00 (caso da Laura) a ficha não tem campo de preço e manda para a aba Variações', () => {
     renderEdit(zerado)
 
