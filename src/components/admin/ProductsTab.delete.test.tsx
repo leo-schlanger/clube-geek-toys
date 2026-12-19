@@ -19,6 +19,7 @@ vi.mock('sonner', () => ({
 vi.mock('../../lib/products', () => ({
   adminListProducts: vi.fn(),
   bulkSetProductCategories: vi.fn(),
+  bulkSetProductsActive: vi.fn(),
   deleteProduct: vi.fn(),
   deleteProductPermanently: vi.fn(),
   duplicateProduct: vi.fn(),

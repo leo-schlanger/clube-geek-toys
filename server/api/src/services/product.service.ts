@@ -313,6 +313,51 @@ export async function bulkSetProductCategories(
   }
 }
 
+/**
+ * Sellable = what the product modal demands before it saves a product as
+ * active: a price above zero, or one variant priced above zero.
+ */
+const SELLABLE_PRICE_SQL = `(p.price > 0 OR (COALESCE(p.has_variants, FALSE) AND EXISTS (
+    SELECT 1 FROM product_variants v WHERE v.product_id = p.id AND v.price > 0)))`;
+
+/**
+ * Turns a selection on or off in one statement. Off is the same soft delete as
+ * `deactivateProduct`. On skips a product without a price — the modal refuses
+ * that too — and reports how many were left off for that.
+ *
+ * `updated` counts only rows that changed: one already in the asked state is
+ * not touched (its updated_at feeds the sitemap).
+ */
+export async function bulkSetProductsActive(
+  productIds: string[],
+  active: boolean
+): Promise<{ updated: number; noPrice: number; ids: string[] }> {
+  const products = [...new Set(productIds.filter(Boolean))];
+  if (products.length === 0) return { updated: 0, noPrice: 0, ids: [] };
+
+  const changed = await query(
+    `UPDATE products p SET active = $2::boolean
+      WHERE p.id = ANY($1::uuid[])
+        AND p.active IS DISTINCT FROM $2::boolean
+        AND (NOT $2::boolean OR ${SELLABLE_PRICE_SQL})
+      RETURNING p.id`,
+    [products, active]
+  );
+  const ids = changed.rows.map((r) => r.id as string);
+
+  let noPrice = 0;
+  if (active) {
+    const left = await query(
+      `SELECT COUNT(*)::int AS n FROM products p
+        WHERE p.id = ANY($1::uuid[]) AND p.active IS NOT TRUE AND NOT ${SELLABLE_PRICE_SQL}`,
+      [products]
+    );
+    noPrice = Number(left.rows[0]?.n ?? 0);
+  }
+
+  return { updated: ids.length, noPrice, ids };
+}
+
 // ─── Products ────────────────────────────────────────────────────────────────
 
 /** Seed/QA products must not appear on the public storefront. */

@@ -14,6 +14,7 @@ import { isPlayableVideoHeader, FTYP_PROBE_BYTES } from '../utils/video.js';
 import * as productService from '../services/product.service.js';
 import { moduleLogger } from '../config/logger.js';
 import { toPublicProduct, toPublicVariant } from '../utils/public-product.js';
+import { auditLog } from '../utils/audit.js';
 
 const log = moduleLogger('product-routes');
 
@@ -354,6 +355,35 @@ productRouter.patch(
     try {
       const { productIds, categoryIds, mode } = req.body;
       res.json(await productService.bulkSetProductCategories(productIds, categoryIds, mode));
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const bulkActiveSchema = z.object({
+  productIds: z.array(z.string().uuid()).min(1).max(200),
+  active: z.boolean(),
+});
+
+// PATCH /products/bulk/active — turns a selection on or off. Off is the same
+// soft delete as DELETE /:id, never a permanent delete.
+productRouter.patch(
+  '/bulk/active',
+  authenticate,
+  requireRole('admin'),
+  validate(bulkActiveSchema),
+  async (req, res, next) => {
+    try {
+      const { productIds, active } = req.body;
+      const { updated, noPrice, ids } = await productService.bulkSetProductsActive(productIds, active);
+      await auditLog(active ? 'product.bulk_activated' : 'product.bulk_deactivated', req.user!.userId, {
+        requested: productIds.length,
+        updated,
+        noPrice,
+        productIds: ids,
+      });
+      res.json({ updated, noPrice });
     } catch (err) {
       next(err);
     }

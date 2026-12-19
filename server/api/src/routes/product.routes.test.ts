@@ -26,6 +26,9 @@ vi.mock('../utils/upload-path.js', () => ({
     typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? path.join(tmpRoot, id) : null,
 }));
 
+const audit = vi.hoisted(() => ({ auditLog: vi.fn(async () => {}) }));
+vi.mock('../utils/audit.js', () => audit);
+
 const svc = vi.hoisted(() => ({
   listCategories: vi.fn(),
   listCategoriesForAdmin: vi.fn(),
@@ -43,6 +46,7 @@ const svc = vi.hoisted(() => ({
   deactivateCategory: vi.fn(),
   createProduct: vi.fn(),
   bulkSetProductCategories: vi.fn(),
+  bulkSetProductsActive: vi.fn(),
   updateProduct: vi.fn(),
   getProductById: vi.fn(),
   duplicateProduct: vi.fn(),
@@ -237,6 +241,7 @@ describe('admin guard', () => {
     ['get', `/${PID}/edit`],
     ['post', `/${PID}/duplicate`],
     ['patch', '/bulk/categories'],
+    ['patch', '/bulk/active'],
   ] as const)('%s %s needs an admin', async (method, route) => {
     expect((await api[method](route)).status).toBe(401);
     expect((await api[method](route, { as: 'member', body: {} })).status).toBe(403);
@@ -346,6 +351,40 @@ describe('admin product CRUD', () => {
     const tooMany = Array.from({ length: 201 }, () => PID);
     expect((await api.patch('/bulk/categories', { as: 'admin', body: { productIds: tooMany, categoryIds: [CAT] } })).status).toBe(400);
     expect((await api.patch('/bulk/categories', { as: 'admin', body: { productIds: [], categoryIds: [CAT] } })).status).toBe(400);
+  });
+
+  it('turns a selection on or off in bulk, audits it, and caps it', async () => {
+    svc.bulkSetProductsActive.mockResolvedValue({ updated: 1, noPrice: 1, ids: [PID] });
+    const ok = await api.patch('/bulk/active', { as: 'admin', body: { productIds: [PID, CAT], active: true } });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ updated: 1, noPrice: 1 });
+    expect(svc.bulkSetProductsActive).toHaveBeenCalledWith([PID, CAT], true);
+    expect(audit.auditLog).toHaveBeenCalledWith(
+      'product.bulk_activated',
+      expect.any(String),
+      expect.objectContaining({ requested: 2, updated: 1, noPrice: 1, productIds: [PID] })
+    );
+    // "bulk" must not be read as a product id, and off is never a delete.
+    expect(svc.updateProduct).not.toHaveBeenCalled();
+    expect(svc.deleteProductPermanently).not.toHaveBeenCalled();
+
+    svc.bulkSetProductsActive.mockResolvedValue({ updated: 1, noPrice: 0, ids: [PID] });
+    await api.patch('/bulk/active', { as: 'admin', body: { productIds: [PID], active: false } });
+    expect(svc.bulkSetProductsActive).toHaveBeenLastCalledWith([PID], false);
+    expect(audit.auditLog).toHaveBeenLastCalledWith('product.bulk_deactivated', expect.any(String), expect.any(Object));
+
+    svc.bulkSetProductsActive.mockClear();
+    const tooMany = Array.from({ length: 201 }, () => PID);
+    for (const body of [
+      { productIds: tooMany, active: true },
+      { productIds: [], active: true },
+      { productIds: ['bulk'], active: true },
+      { productIds: [PID], active: 'true' },
+      { productIds: [PID] },
+    ]) {
+      expect((await api.patch('/bulk/active', { as: 'admin', body })).status).toBe(400);
+    }
+    expect(svc.bulkSetProductsActive).not.toHaveBeenCalled();
   });
 
   it('replaces the variant matrix', async () => {

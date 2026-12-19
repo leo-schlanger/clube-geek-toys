@@ -9,6 +9,7 @@ import type { Product, Category } from '../../types'
 import {
   adminListProducts,
   bulkSetProductCategories,
+  bulkSetProductsActive,
   deleteProduct,
   deleteProductPermanently,
   duplicateProduct,
@@ -19,7 +20,7 @@ import { formatCurrency } from '../../lib/utils'
 import { ApiError, errorMessage } from '../../lib/api-client'
 import { reportAdminError } from '../../lib/admin-errors'
 import { toast } from 'sonner'
-import { Plus, Search, Package, Pencil, Trash2, Star, ImageOff, Copy, FolderTree, EyeOff } from 'lucide-react'
+import { Plus, Search, Package, Pencil, Trash2, Star, ImageOff, Copy, FolderTree, Eye, EyeOff } from 'lucide-react'
 import { parseProductSort, ADMIN_CATALOG_PAGE_SIZE, type ProductSort } from '../../lib/product-sort'
 import { ProductSortSelect } from '../store/ProductSortSelect'
 import { Pagination } from '../ui/pagination'
@@ -262,8 +263,53 @@ export function ProductsTab() {
     setBulkSaving(false)
   }, [bulkCategory, bulkMode, categories, fetchProducts, selected])
 
+  // Off is the same soft delete as the row's "Desativar"; on leaves out the
+  // products without a price, as the modal does, and says how many.
+  const handleBulkActive = useCallback(
+    async (active: boolean) => {
+      if (selected.size === 0) return
+      const n = selected.size
+      const question = active
+        ? `Ativar ${n} produto(s)? Eles voltam a aparecer na loja.`
+        : `Desativar ${n} produto(s)? Eles somem da loja mas continuam nesta lista (não é excluir).`
+      if (!window.confirm(question)) return
+
+      setBulkSaving(true)
+      try {
+        const { updated, noPrice } = await bulkSetProductsActive([...selected], active)
+        const unchanged = n - updated - noPrice
+        const parts = [
+          active ? `${updated} produto(s) ativado(s)` : `${updated} produto(s) desativado(s)`,
+        ]
+        if (unchanged > 0) parts.push(`${unchanged} já estava(m) ${active ? 'ativo(s)' : 'inativo(s)'}`)
+        if (noPrice > 0) {
+          parts.push(`${noPrice} sem preço ficou(aram) inativo(s): edite e ponha o preço`)
+          toast.warning(parts.join('. '))
+        } else {
+          toast.success(parts.join('. '))
+        }
+        fetchProducts({ keepPlace: true, clearSelection: true })
+      } catch (error) {
+        reportAdminError(active ? 'product.bulk_activate' : 'product.bulk_deactivate', error)
+        toast.error(errorMessage(error, active ? 'Erro ao ativar produtos' : 'Erro ao desativar produtos'))
+      }
+      setBulkSaving(false)
+    },
+    [fetchProducts, selected]
+  )
+
   const term = search.trim()
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
+
+  // Rows can leave the current query (activated under "Inativos", deleted):
+  // a page past the end would show "Nenhum produto" with products still on
+  // the pages before it.
+  useEffect(() => {
+    if (!loading && page > totalPages) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- step back when the last page empties
+      setPage(totalPages)
+    }
+  }, [loading, page, totalPages])
 
   // Empty state and pagination, shared by the cards and the table.
   const productsFooter = () => (
@@ -412,7 +458,33 @@ export function ProductsTab() {
               <Button size="sm" onClick={handleBulkCategory} disabled={!bulkCategory || bulkSaving}>
                 {bulkSaving ? 'Aplicando…' : 'Aplicar'}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            </div>
+            <div
+              className="grid grid-cols-3 gap-2 border-t border-primary/20 pt-3 sm:flex sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0"
+              role="group"
+              aria-label="Ativar ou desativar os selecionados"
+            >
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-w-0 gap-1"
+                onClick={() => handleBulkActive(true)}
+                disabled={bulkSaving}
+              >
+                <Eye className="h-4 w-4" />
+                Ativar
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-w-0 gap-1"
+                onClick={() => handleBulkActive(false)}
+                disabled={bulkSaving}
+              >
+                <EyeOff className="h-4 w-4" />
+                Desativar
+              </Button>
+              <Button size="sm" variant="ghost" className="min-w-0" onClick={() => setSelected(new Set())}>
                 Limpar
               </Button>
             </div>

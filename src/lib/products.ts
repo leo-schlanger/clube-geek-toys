@@ -94,6 +94,24 @@ export async function bulkSetProductCategories(
   return result.data?.updated ?? 0
 }
 
+/**
+ * Turns several products on or off in one request. Off is the same soft
+ * delete as `deleteProduct`. `noPrice` counts the ones left off because they
+ * have no price above R$ 0,00 (the modal refuses those too).
+ */
+export async function bulkSetProductsActive(
+  productIds: string[],
+  active: boolean
+): Promise<{ updated: number; noPrice: number }> {
+  const result = await api.patch<{ updated: number; noPrice: number }>(
+    '/products/bulk/active',
+    { productIds, active },
+    PRODUCT_WRITE_OPTS
+  )
+  if (result.error) throw new Error(result.error)
+  return { updated: result.data?.updated ?? 0, noPrice: result.data?.noPrice ?? 0 }
+}
+
 /** Public: active categories. `strict` throws on failure instead of returning []. */
 export async function listCategories({ strict = false }: { strict?: boolean } = {}): Promise<Category[]> {
   const result = await api.get<Category[]>('/products/categories', { skipAuth: true })

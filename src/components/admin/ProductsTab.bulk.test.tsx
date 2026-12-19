@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mockPhoneScreen } from '../../test/mobile'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import type { Product } from '../../types'
 
 vi.mock('sonner', () => ({
@@ -21,6 +21,7 @@ vi.mock('sonner', () => ({
 vi.mock('../../lib/products', () => ({
   adminListProducts: vi.fn(),
   bulkSetProductCategories: vi.fn(),
+  bulkSetProductsActive: vi.fn(),
   deleteProduct: vi.fn(),
   deleteProductPermanently: vi.fn(),
   duplicateProduct: vi.fn(),
@@ -30,9 +31,11 @@ vi.mock('../../lib/products', () => ({
 
 vi.mock('./ProductModal', () => ({ ProductModal: () => null }))
 
+import { toast } from 'sonner'
 import {
   adminListProducts,
   bulkSetProductCategories,
+  bulkSetProductsActive,
   getProductForEdit,
   listCategories,
 } from '../../lib/products'
@@ -41,6 +44,7 @@ import { ProductsTab } from './ProductsTab'
 const mockedList = vi.mocked(adminListProducts)
 const mockedBulk = vi.mocked(bulkSetProductCategories)
 const mockedCategories = vi.mocked(listCategories)
+const mockedActive = vi.mocked(bulkSetProductsActive)
 
 function makeProduct(over: Partial<Product> = {}): Product {
   return {
@@ -190,6 +194,113 @@ describe('ProductsTab — categoria em massa', () => {
     })
 
     await waitFor(() => expect(screen.queryByText(/selecionado\(s\)/)).not.toBeInTheDocument())
+  })
+})
+
+// "Deixei uns 5 inativos": turning a selection on or off without opening each
+// product. Off is the row's soft "Desativar", never a delete.
+describe('ProductsTab — ativar e desativar em massa', () => {
+  const INACTIVE = [
+    makeProduct({ id: 'p1', name: 'Photocard BTS', active: false }),
+    makeProduct({ id: 'p2', name: 'Álbum NewJeans', active: false }),
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedList.mockResolvedValue({ products: INACTIVE, total: 2 } as never)
+    mockedCategories.mockResolvedValue([] as never)
+    mockedActive.mockResolvedValue({ updated: 2, noPrice: 0 })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  async function tickAll() {
+    render(<ProductsTab />)
+    await waitFor(() => expect(screen.getByText('Photocard BTS')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Selecionar todos os produtos desta página'))
+    return screen.getByRole('group', { name: 'Ativar ou desativar os selecionados' })
+  }
+
+  it('activates every ticked product in one call, says how many, and clears the ticks', async () => {
+    const group = await tickAll()
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Ativar 2 produto(s)?'))
+    await waitFor(() => expect(mockedActive).toHaveBeenCalledWith(['p1', 'p2'], true))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 produto(s) ativado(s)'))
+    await waitFor(() => expect(screen.queryByText(/selecionado\(s\)/)).not.toBeInTheDocument())
+    expect(mockedBulk).not.toHaveBeenCalled()
+  })
+
+  it('deactivates with a confirmation that it is not a delete', async () => {
+    const group = await tickAll()
+    fireEvent.click(within(group).getByRole('button', { name: 'Desativar' }))
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('não é excluir'))
+    await waitFor(() => expect(mockedActive).toHaveBeenCalledWith(['p1', 'p2'], false))
+  })
+
+  it('does nothing when the confirmation is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const group = await tickAll()
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+    expect(mockedActive).not.toHaveBeenCalled()
+  })
+
+  it('names the products left off for having no price and the ones already on', async () => {
+    mockedList.mockResolvedValue({
+      products: [...INACTIVE, makeProduct({ id: 'p3', name: 'Caneca Twice', active: true })],
+      total: 3,
+    } as never)
+    mockedActive.mockResolvedValue({ updated: 1, noPrice: 1 })
+    const group = await tickAll()
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        '1 produto(s) ativado(s). 1 já estava(m) ativo(s). 1 sem preço ficou(aram) inativo(s): edite e ponha o preço',
+      ),
+    )
+  })
+
+  it('reaches ticks on other pages too', async () => {
+    const page2 = [makeProduct({ id: 'p3', name: 'Caneca Twice', active: false })]
+    mockedList.mockImplementation(async (query) => {
+      const page = (query as { page?: number }).page
+      if (page === 2) return { products: page2, total: 26 } as never
+      return { products: INACTIVE, total: 26 } as never
+    })
+    render(<ProductsTab />)
+    await waitFor(() => expect(screen.getByText('Photocard BTS')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Selecionar Photocard BTS'))
+    fireEvent.click(screen.getByTitle('Próxima página'))
+    await waitFor(() => expect(screen.getByText('Caneca Twice')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Selecionar Caneca Twice'))
+    const group = screen.getByRole('group', { name: 'Ativar ou desativar os selecionados' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+
+    await waitFor(() => expect(mockedActive).toHaveBeenCalledWith(['p1', 'p3'], true))
+  })
+
+  it('steps back when the page it was on empties under the filter', async () => {
+    // Page 2 of "Inativos" activated whole: the reload says there is one page.
+    let calls = 0
+    mockedList.mockImplementation(async (query) => {
+      calls += 1
+      const page = (query as { page?: number }).page
+      if (calls > 2) return { products: page === 1 ? INACTIVE : [], total: 2 } as never
+      return { products: page === 2 ? [makeProduct({ id: 'p3', name: 'Caneca Twice', active: false })] : INACTIVE, total: 26 } as never
+    })
+    render(<ProductsTab />)
+    await waitFor(() => expect(screen.getByText('Photocard BTS')).toBeInTheDocument())
+    fireEvent.click(screen.getByTitle('Próxima página'))
+    await waitFor(() => expect(screen.getByText('Caneca Twice')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Selecionar Caneca Twice'))
+    const group = screen.getByRole('group', { name: 'Ativar ou desativar os selecionados' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Ativar' }))
+
+    await waitFor(() => expect(screen.getByText('Photocard BTS')).toBeInTheDocument())
+    expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
   })
 })
 

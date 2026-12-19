@@ -20,6 +20,7 @@ const {
   deleteProductPermanently,
   addProductVideo,
   bulkSetProductCategories,
+  bulkSetProductsActive,
   createCategory,
   updateCategory,
   buildProductShareHtml,
@@ -190,6 +191,44 @@ describe('addProductVideo', () => {
  * respect the categories a product already had, and an id nobody recognises
  * fails loudly instead of reporting a move that did not happen.
  */
+describe('bulkSetProductsActive', () => {
+  beforeEach(() => query.mockReset());
+
+  it('deactivates in one UPDATE, counting only the rows that changed', async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: 'p1' }] });
+
+    const result = await bulkSetProductsActive(['p1', 'p2', 'p1'], false);
+
+    expect(result).toEqual({ updated: 1, noPrice: 0, ids: ['p1'] });
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toContain('UPDATE products p SET active = $2::boolean');
+    expect(sql).toContain('p.active IS DISTINCT FROM $2::boolean');
+    // Soft delete only: nothing leaves the table.
+    expect(sql).not.toMatch(/DELETE/i);
+    expect(params).toEqual([['p1', 'p2'], false]);
+  });
+
+  it('activates only sellable products and reports the ones left off for price', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ id: 'p1' }, { id: 'p2' }] })
+      .mockResolvedValueOnce({ rows: [{ n: 1 }] });
+
+    const result = await bulkSetProductsActive(['p1', 'p2', 'p3'], true);
+
+    expect(result).toEqual({ updated: 2, noPrice: 1, ids: ['p1', 'p2'] });
+    const [update, count] = query.mock.calls.map((c) => String(c[0]));
+    expect(update).toContain('NOT $2::boolean OR (p.price > 0');
+    expect(update).toContain('v.price > 0');
+    expect(count).toContain('p.active IS NOT TRUE AND NOT (p.price > 0');
+  });
+
+  it('does not touch the database for an empty selection', async () => {
+    expect(await bulkSetProductsActive([], true)).toEqual({ updated: 0, noPrice: 0, ids: [] });
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
 describe('bulkSetProductCategories', () => {
   beforeEach(() => {
     query.mockReset();
