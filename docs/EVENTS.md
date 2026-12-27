@@ -1,7 +1,7 @@
 # Eventos na loja (shop.geeketoys.com.br)
 
 > **Última atualização:** 14 de Outubro de 2026  
-> **Evento em cartaz:** **1/nov/2026 (domingo) 14h–18h**, Tijuca Tênis Clube (Rua Conde de Bonfim, 451), **Halloween K-Pop** — performance e aulão com Mari Moon, entrada **R$ 25** (membro R$ 12,50; criança de colo e PCD isentos), WhatsApp loja `(11) 91466-2881`. Id `halloween-kpop`. O de 11/out segue publicado como histórico.  
+> **Evento em cartaz:** **1/nov/2026 (domingo) 14h–18h**, Tijuca Tênis Clube (Rua Conde de Bonfim, 451), **Halloween K-Pop** — performance e aulão com Mari Moon, entrada **R$ 25** (membro R$ 12,50; criança de colo e PCD isentos), WhatsApp loja `(21) 99955-3119`. Id `halloween-kpop`. O de 11/out segue publicado como histórico.  
 > **Pagamento:** PIX da Pagar.me — **confirma sozinho** e libera os ingressos. Ver [Compra do ingresso](#compra-do-ingresso-pagarme-28092026).  
 > **Onde roda:** loja (`shop.*`) neste repo **e** site institucional (`geek-toys-home`)  
 > **Quem edita:** a admin, na aba **Eventos** — não é mais deploy. Ver [Trocar de evento](#trocar-de-evento-sem-deploy).
@@ -273,7 +273,7 @@ reservas** — os ingressos já emitidos continuam válidos na portaria.
 | Local                 | Tijuca Tênis Clube — Rua Conde de Bonfim, 451, Tijuca |
 | Entrada               | R$ 25 / pessoa · membro do Clube R$ 12,50             |
 | Isentos               | Criança de colo e criança PCD                         |
-| WhatsApp reserva      | (11) 91466-2881                                       |
+| WhatsApp reserva      | (21) 99955-3119                                       |
 | Ingressos por reserva | sem teto (freio anti-abuso da API: 50)                |
 
 ---

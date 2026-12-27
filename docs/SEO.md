@@ -95,7 +95,7 @@ para a própria URL prendia quem chegasse por engano.
   seg–sex 09h–19h e sáb 09h–16h (horário do Rio). O texto da retirada
   (`STORE_PICKUP.hours` no front e `STORE_PICKUP_LOCATION.hours` na API, que
   vai no e-mail de retirada) diz o mesmo, e o teste trava os três juntos. O
-  WhatsApp (11) do rodapé é o atendimento online, não o telefone da loja.
+  WhatsApp (21) 99955-3119 do rodapé é o atendimento online, não o telefone da loja.
 - **Páginas por grupo/artista** (BTS, Stray Kids…): não há campo de artista no
   produto, só o nome ("Black Pink" e "Blackpink" convivem). Página por artista
   só com dado limpo: subcategoria por grupo no painel (a listagem já junta a

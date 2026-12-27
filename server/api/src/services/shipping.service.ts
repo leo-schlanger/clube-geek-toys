@@ -86,7 +86,7 @@ export function buildPickupAddress(recipientName: string): ShippingAddressInput 
 export const STORE_SENDER = {
   /** Digits only. 14 = CNPJ, which rides in `company_document`, not `document`. */
   document: '52846344000110',
-  phone: '11914662881',
+  phone: '21999553119',
 } as const;
 
 export interface ShippingAddressInput {

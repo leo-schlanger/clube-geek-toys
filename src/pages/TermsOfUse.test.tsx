@@ -76,7 +76,7 @@ describe('TermsOfUse', () => {
   it('renders last-updated date', () => {
     renderPage()
     expect(screen.getByText(/Última atualização:/)).toBeInTheDocument()
-    expect(screen.getByText(/3 de novembro de 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/27 de dezembro de 2026/)).toBeInTheDocument()
   })
 
   it('mentions CDC (Consumer Defense Code)', () => {

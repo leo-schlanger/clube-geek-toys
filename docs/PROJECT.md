@@ -13,7 +13,7 @@
 | **NIRE**          | 33.2.1525821-2                                                   |
 | **Endereco**      | R. Barata Ribeiro, 181 - loja J, Copacabana, Rio de Janeiro - RJ |
 | **CEP**           | 22011-001                                                        |
-| **WhatsApp loja** | (11) 91466-2881 — principal (atendentes)                         |
+| **WhatsApp loja** | (21) 99955-3119 — principal (atendentes)                         |
 | **WhatsApp**      | (21) 98546-4666 — gerência (Norberto)                            |
 | **Email**         | geeketoys@gmail.com                                              |
 | **Site**          | geeketoys.com.br                                                 |
@@ -948,7 +948,7 @@ clube-geek-toys/
 | Instagram         | https://instagram.com/geeketoys         |
 | Facebook          | https://facebook.com/geeketoyscolection |
 | TikTok            | https://tiktok.com/@geeketoys           |
-| WhatsApp loja     | https://wa.me/5511914662881 (principal) |
+| WhatsApp loja     | https://wa.me/5521999553119 (principal) |
 | WhatsApp gerência | https://wa.me/5521985464666             |
 | Loja própria      | https://shop.geeketoys.com.br           |
 

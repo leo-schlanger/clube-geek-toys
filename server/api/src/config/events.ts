@@ -70,7 +70,7 @@ export const FALLBACK_EVENT: EventRecord = {
     priceBRL: 20,
     currencyLabel: 'R$',
     maxPerReservation: null,
-    whatsappNumber: '5511914662881',
+    whatsappNumber: '5521999553119',
     notes:
       'Entrada R$ 20/pessoa (membros do Clube: R$ 10). Criança de colo e criança com deficiência não pagam. Cada pessoa recebe um ingresso nominal com QR Code próprio, liberado assim que a equipe confirmar o pagamento.',
   },

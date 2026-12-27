@@ -320,12 +320,12 @@ export default function ShopHome() {
         <PaymentTrustBadges className="mx-auto max-w-sm" center />
         <p>
           <a
-            href="https://wa.me/5511914662881"
+            href="https://wa.me/5521999553119"
             target="_blank"
             rel="noopener noreferrer"
             className="text-primary hover:underline"
           >
-            WhatsApp loja (11) 91466-2881
+            WhatsApp loja (21) 99955-3119
           </a>
           {' · '}
           <a

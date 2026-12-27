@@ -907,7 +907,7 @@ export function EventConfigTab() {
                     id="ev-whats"
                     value={form.whatsappNumber}
                     onChange={(e) => set('whatsappNumber', e.target.value)}
-                    placeholder="5511914662881"
+                    placeholder="5521999553119"
                   />
                 </div>
               </div>

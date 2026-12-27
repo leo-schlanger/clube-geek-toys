@@ -167,7 +167,7 @@ describe('entryPriceLines', () => {
 
 describe('isValidWhatsappNumber', () => {
   it('exige DDI 55 + DDD + número', () => {
-    expect(isValidWhatsappNumber('5511914662881')).toBe(true)
+    expect(isValidWhatsappNumber('5521999553119')).toBe(true)
     expect(isValidWhatsappNumber('+55 (21) 3333-4444')).toBe(true)
     expect(isValidWhatsappNumber('21999999999')).toBe(false)
     expect(isValidWhatsappNumber('')).toBe(false)

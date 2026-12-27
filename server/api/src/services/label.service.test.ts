@@ -54,7 +54,7 @@ vi.mock('./shipping.service.js', () => ({
     state: 'RJ',
     cep: '22011001',
   },
-  STORE_SENDER: { document: '52846344000110', phone: '11914662881' },
+  STORE_SENDER: { document: '52846344000110', phone: '21999553119' },
 }));
 vi.mock('../config/env.js', () => ({
   env: {
@@ -414,7 +414,7 @@ describe('buyAndPrintLabel', () => {
 
     const cart = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
     expect(cart.from.company_document).toBe('52846344000110');
-    expect(cart.from.phone).toBe('11914662881');
+    expect(cart.from.phone).toBe('21999553119');
     // The recipient is a person: CPF, in the CPF field.
     expect(cart.to.document).toBe('52998224725');
   });

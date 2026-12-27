@@ -333,7 +333,7 @@ Detalhes completos em `scripts/rádio/README.md`.
 - Instagram: [@geeketoys](https://instagram.com/geeketoys)
 - Facebook: [GeekPop & Toys Collection](https://facebook.com/geeketoyscolection)
 - TikTok: [@geeketoys](https://tiktok.com/@geeketoys)
-- WhatsApp: [(11) 91466-2881](https://wa.me/5511914662881)
+- WhatsApp: [(21) 99955-3119](https://wa.me/5521999553119)
 
 ---
 

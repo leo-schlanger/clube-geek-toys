@@ -64,7 +64,7 @@ const EVENT: EventConfig = {
     priceBRL: 22,
     currencyLabel: 'R$',
     maxPerReservation: null,
-    whatsappNumber: '5511914662881',
+    whatsappNumber: '5521999553119',
     notes: null,
   },
   priceCents: 2200,

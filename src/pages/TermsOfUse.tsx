@@ -16,7 +16,7 @@ export default function TermsOfUse() {
                 <div className="glass p-8 md:p-12 rounded-2xl border border-border shadow-2xl">
                     <h1 className="text-4xl font-heading font-bold mb-8 gradient-text">Termos de Uso</h1>
                     <div className="prose max-w-none space-y-6 text-muted-foreground">
-                        <p className="text-sm"><strong>Última atualização:</strong> 3 de novembro de 2026</p>
+                        <p className="text-sm"><strong>Última atualização:</strong> 27 de dezembro de 2026</p>
 
                         <section className="space-y-3 bg-muted/20 p-4 rounded-lg">
                             <h2 className="text-2xl font-semibold text-foreground">Identificação</h2>
@@ -90,7 +90,7 @@ export default function TermsOfUse() {
                         <section className="space-y-3">
                             <h2 className="text-2xl font-semibold text-foreground">6. Atendimento ao Consumidor</h2>
                             <ul className="list-disc pl-5 space-y-2">
-                                <li><strong>Canais:</strong> E-mail <a href="mailto:contato@geeketoys.com.br" className="text-primary hover:underline">contato@geeketoys.com.br</a>, WhatsApp <a href="https://wa.me/5511914662881" className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">(11) 91466-2881</a> e a loja física na Rua Barata Ribeiro, 181, Loja J — Copacabana, Rio de Janeiro/RJ.</li>
+                                <li><strong>Canais:</strong> E-mail <a href="mailto:contato@geeketoys.com.br" className="text-primary hover:underline">contato@geeketoys.com.br</a>, WhatsApp <a href="https://wa.me/5521999553119" className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">(21) 99955-3119</a> e a loja física na Rua Barata Ribeiro, 181, Loja J — Copacabana, Rio de Janeiro/RJ.</li>
                                 <li><strong>Confirmação:</strong> Confirmamos o recebimento da sua mensagem imediatamente, por e-mail.</li>
                                 <li><strong>Prazo de resposta:</strong> Respondemos demandas de consumidor em <strong>até 5 (cinco) dias</strong>, conforme o Decreto nº 7.962/2013. Solicitações relativas a dados pessoais (LGPD) seguem o prazo de 15 dias descrito na Política de Privacidade.</li>
                                 <li><strong>Registro do pedido:</strong> Cada pedido fica disponível na sua conta, em "Minhas compras", com itens, valores, endereço e status — em formato que você pode consultar, salvar e imprimir a qualquer momento.</li>
